@@ -17,7 +17,8 @@
 
 namespace st_asio_wrapper { namespace tcp {
 
-template<typename Socket, typename Server = i_server> class generic_server_socket : public Socket, public boost::enable_shared_from_this<generic_server_socket<Socket, Server> >
+template<typename Socket, typename Server = i_server>
+class generic_server_socket : public Socket, public boost::enable_shared_from_this<generic_server_socket<Socket, Server> >
 {
 public:
 	typedef generic_server_socket<Socket, Server> type_of_object_restore;
@@ -36,24 +37,8 @@ public:
 	virtual void take_over(boost::shared_ptr<generic_server_socket> socket_ptr) {} //restore this socket from socket_ptr
 
 	void disconnect() {force_shutdown();}
-	void force_shutdown()
-	{
-		if (super::FORCE_SHUTTING_DOWN != ST_THIS status)
-			ST_THIS show_info("server link:", "been shut down.");
-
-		super::force_shutdown();
-	}
-
-	//this function is not thread safe, please note.
-	void graceful_shutdown()
-	{
-		if (ST_THIS is_broken())
-			return force_shutdown();
-		else if (!ST_THIS is_shutting_down())
-			ST_THIS show_info("server link:", "being shut down gracefully.");
-
-		super::graceful_shutdown();
-	}
+	void force_shutdown() {ST_THIS dispatch_in_io_strand(boost::bind(&generic_server_socket::do_force_shutdown, this));}
+	void graceful_shutdown() {ST_THIS dispatch_in_io_strand(boost::bind(&generic_server_socket::do_graceful_shutdown, this));}
 
 protected:
 	Server& get_server() {return server;}
@@ -81,6 +66,17 @@ private:
 	virtual void attach_io_context(boost::asio::io_context& io_context_, unsigned refs) {server.get_service_pump().assign_io_context(io_context_, refs);}
 	virtual void detach_io_context(boost::asio::io_context& io_context_, unsigned refs) {server.get_service_pump().return_io_context(io_context_, refs);}
 
+	void do_force_shutdown() {if (super::FORCE_SHUTTING_DOWN != ST_THIS status) ST_THIS show_info("server link:", "been shut down."); super::force_shutdown();}
+	void do_graceful_shutdown()
+	{
+		if (ST_THIS is_broken())
+			return do_force_shutdown();
+		else if (!ST_THIS is_shutting_down())
+			ST_THIS show_info("server link:", "being shut down gracefully.");
+
+		super::graceful_shutdown();
+	}
+
 private:
 	Server& server;
 };
@@ -104,10 +100,12 @@ template<typename Packer, typename Unpacker, typename Server = i_server,
 	template<typename> class InQueue = ST_ASIO_INPUT_QUEUE, template<typename> class InContainer = ST_ASIO_INPUT_CONTAINER,
 	template<typename> class OutQueue = ST_ASIO_OUTPUT_QUEUE, template<typename> class OutContainer = ST_ASIO_OUTPUT_CONTAINER,
 	template<typename, typename> class ReaderWriter = reader_writer>
-class unix_server_socket_base : public generic_server_socket<socket_base<boost::asio::local::stream_protocol::socket, Packer, Unpacker, InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>, Server>
+class unix_server_socket_base : public generic_server_socket<socket_base<boost::asio::local::stream_protocol::socket, Packer, Unpacker,
+	InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>, Server>
 {
 private:
-	typedef generic_server_socket<socket_base<boost::asio::local::stream_protocol::socket, Packer, Unpacker, InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>, Server> super;
+	typedef generic_server_socket<socket_base<boost::asio::local::stream_protocol::socket, Packer, Unpacker,
+		InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>, Server> super;
 
 public:
 	unix_server_socket_base(Server& server_) : super(server_) {}

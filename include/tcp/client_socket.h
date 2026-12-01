@@ -60,34 +60,11 @@ public:
 	bool is_reconnect() const {return need_reconnect;}
 
 	//if the connection is broken unexpectedly, generic_client_socket will try to reconnect to the server automatically (if need_reconnect is true).
-	//these functions are not thread safe, please note.
 	void disconnect(bool reconnect = false) {force_shutdown(reconnect);}
 	void force_shutdown(bool reconnect = false)
-	{
-		need_reconnect = reconnect;
-
-		if (reconnect && ST_THIS is_broken() && !ST_THIS started())
-			return ST_THIS start();
-		else if (super::FORCE_SHUTTING_DOWN != ST_THIS status)
-			ST_THIS show_info("client link:", "been shut down.");
-
-		super::force_shutdown();
-	}
-
-	//this function is not thread safe, please note.
+		{need_reconnect = reconnect; ST_THIS dispatch_in_io_strand(boost::bind(&generic_client_socket::do_force_shutdown, this, reconnect));}
 	void graceful_shutdown(bool reconnect = false)
-	{
-		need_reconnect = reconnect;
-
-		if (reconnect && ST_THIS is_broken() && !ST_THIS started())
-			return ST_THIS start();
-		else if (ST_THIS is_broken())
-			return force_shutdown(reconnect);
-		else if (!ST_THIS is_shutting_down())
-			ST_THIS show_info("client link:", "being shut down gracefully.");
-
-		super::graceful_shutdown();
-	}
+		{need_reconnect = reconnect; ST_THIS dispatch_in_io_strand(boost::bind(&generic_client_socket::do_graceful_shutdown, this, reconnect));}
 
 protected:
 	Matrix* get_matrix() {return matrix;}
@@ -127,7 +104,8 @@ protected:
 	//after how much time (ms), generic_client_socket will try to reconnect the server, negative value means give up.
 	virtual int prepare_reconnect(const boost::system::error_code& ec) {return ST_ASIO_RECONNECT_INTERVAL;}
 	virtual void on_connect() {unified_out::info_out(ST_ASIO_LLF " connecting success.", ST_THIS id());}
-	virtual void on_unpack_error() {unified_out::info_out(ST_ASIO_LLF " can not unpack msg.", ST_THIS id()); ST_THIS unpacker()->dump_left_data(); force_shutdown(need_reconnect);}
+	virtual void on_unpack_error()
+		{unified_out::info_out(ST_ASIO_LLF " can not unpack msg.", ST_THIS id()); ST_THIS unpacker()->dump_left_data(); force_shutdown(need_reconnect);}
 	virtual void on_recv_error(const boost::system::error_code& ec) {ST_THIS show_info(ec, "client link:", "broken/been shut down"); force_shutdown(need_reconnect);}
 	virtual void on_async_shutdown_error() {force_shutdown(need_reconnect);}
 	virtual bool on_heartbeat_error() {ST_THIS show_info("client link:", "broke unexpectedly."); force_shutdown(need_reconnect); return false;}
@@ -195,6 +173,28 @@ private:
 		return false;
 	}
 
+	void do_force_shutdown(bool reconnect)
+	{
+		if (reconnect && ST_THIS is_broken() && !ST_THIS started())
+			return ST_THIS start();
+		else if (super::FORCE_SHUTTING_DOWN != ST_THIS status)
+			ST_THIS show_info("client link:", "been shut down.");
+
+		super::force_shutdown();
+	}
+
+	void do_graceful_shutdown(bool reconnect)
+	{
+		if (reconnect && ST_THIS is_broken() && !ST_THIS started())
+			return ST_THIS start();
+		else if (ST_THIS is_broken())
+			return do_force_shutdown(reconnect);
+		else if (!ST_THIS is_shutting_down())
+			ST_THIS show_info("client link:", "being shut down gracefully.");
+
+		super::graceful_shutdown();
+	}
+
 private:
 	bool need_reconnect;
 	typename Family::endpoint local_addr, server_addr;
@@ -225,7 +225,8 @@ public:
 
 	using super::set_server_addr;
 #ifdef _WIN32
-	bool set_server_addr(unsigned short port, const std::string& ip = ST_ASIO_SERVER_IP) {return set_addr(port, ip.empty() ? ST_ASIO_SERVER_IP : ip, &super::set_server_addr, this);}
+	bool set_server_addr(unsigned short port, const std::string& ip = ST_ASIO_SERVER_IP)
+		{return set_addr(port, ip.empty() ? ST_ASIO_SERVER_IP : ip, &super::set_server_addr, this);}
 #else
 	bool set_server_addr(unsigned short port, const std::string& ip = ST_ASIO_SERVER_IP) {return set_addr(port, ip, &super::set_server_addr, this);}
 #endif
@@ -253,7 +254,8 @@ template<typename Packer, typename Unpacker, typename Matrix = i_matrix,
 	template<typename> class InQueue = ST_ASIO_INPUT_QUEUE, template<typename> class InContainer = ST_ASIO_INPUT_CONTAINER,
 	template<typename> class OutQueue = ST_ASIO_OUTPUT_QUEUE, template<typename> class OutContainer = ST_ASIO_OUTPUT_CONTAINER,
 	template<typename, typename> class ReaderWriter = reader_writer>
-class unix_client_socket_base : public generic_client_socket<socket_base<boost::asio::local::stream_protocol::socket, Packer, Unpacker, InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>, Matrix, boost::asio::local::stream_protocol>
+class unix_client_socket_base : public generic_client_socket<socket_base<boost::asio::local::stream_protocol::socket, Packer, Unpacker,
+	InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>, Matrix, boost::asio::local::stream_protocol>
 {
 private:
 	typedef boost::asio::local::stream_protocol Family;
