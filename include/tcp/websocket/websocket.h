@@ -88,18 +88,20 @@ public:
 
 protected:
 	virtual void on_handshake(const boost::system::error_code& ec) {this->show_info_2(ec, nullptr, "handshake failed", "handshake success.");}
+	virtual void on_recv_error(const boost::system::error_code& ec) {this->stop_graceful_shutdown_monitoring(); Socket::on_recv_error(ec);}
 
 	void shutdown_websocket()
 	{
 		this->status = Socket::GRACEFUL_SHUTTING_DOWN;
-		this->dispatch_in_io_strand([this]() {
-			this->show_info("websocket link:", "been shutting down.");
-			this->start_graceful_shutdown_monitoring();
-			this->next_layer().async_close(boost::beast::websocket::close_code::normal, this->track_async_call_error([this](const boost::system::error_code& ec) {
-				this->stop_graceful_shutdown_monitoring();
-				this->show_error_info(ec, "websocket link", "async shutdown failed");
-			}));
-		});
+		this->show_info("websocket link:", "been shutting down.");
+		this->start_graceful_shutdown_monitoring();
+		//cannot cancel/close the lowest layer directly as ascs::ssl does, please note.
+		//boost::system::error_code ec;
+		//this->next_layer().lowest_layer().cancel(ec);
+		//if (boost::asio::error::operation_not_supported == ec)
+		//	this->next_layer().lowest_layer().close(ec);
+		this->next_layer().async_close(boost::beast::websocket::close_code::normal,
+			this->track_async_call_error([this](const boost::system::error_code& ec) {this->show_error_info(ec, "websocket link", "async shutdown failed");}));
 	}
 };
 
@@ -120,18 +122,17 @@ public:
 	virtual const char* type_name() const {return "websocket (client endpoint)";}
 	virtual int type_id() const {return 7;}
 
-	//these functions are not thread safe, please note.
 	void disconnect(bool reconnect = false) {force_shutdown(reconnect);}
 	void force_shutdown(bool reconnect = false) {graceful_shutdown(reconnect);}
 	void graceful_shutdown(bool reconnect = false)
 	{
-		if (this->is_ready())
-		{
+		this->dispatch_in_io_strand([this, reconnect]() {
+			if (!this->is_ready())
+				return super::force_shutdown(reconnect);
+
 			this->set_reconnect(reconnect);
 			shutdown_websocket();
-		}
-		else
-			super::force_shutdown(reconnect);
+		});
 	}
 
 protected:
@@ -192,10 +193,9 @@ public:
 	virtual const char* type_name() const {return "websocket (server endpoint)";}
 	virtual int type_id() const {return 8;}
 
-	//these functions are not thread safe, please note.
 	void disconnect() {force_shutdown();}
 	void force_shutdown() {graceful_shutdown();}
-	void graceful_shutdown() {if (this->is_ready()) shutdown_websocket(); else super::force_shutdown();}
+	void graceful_shutdown() {this->dispatch_in_io_strand([this]() {if (this->is_ready()) shutdown_websocket(); else super::force_shutdown();});}
 
 protected:
 	virtual bool do_start() //intercept tcp::server_socket_base::do_start (to add handshake)

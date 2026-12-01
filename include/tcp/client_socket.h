@@ -60,34 +60,11 @@ public:
 	bool is_reconnect() const {return need_reconnect;}
 
 	//if the connection is broken unexpectedly, generic_client_socket will try to reconnect to the server automatically (if need_reconnect is true).
-	//these functions are not thread safe, please note.
 	void disconnect(bool reconnect = false) {force_shutdown(reconnect);}
 	void force_shutdown(bool reconnect = false)
-	{
-		need_reconnect = reconnect;
-
-		if (reconnect && ST_THIS is_broken() && !ST_THIS started())
-			return ST_THIS start();
-		else if (super::FORCE_SHUTTING_DOWN != ST_THIS status)
-			ST_THIS show_info("client link:", "been shut down.");
-
-		super::force_shutdown();
-	}
-
-	//this function is not thread safe, please note.
+		{need_reconnect = reconnect; ST_THIS dispatch_in_io_strand(boost::bind(&generic_client_socket::do_force_shutdown, this, reconnect));}
 	void graceful_shutdown(bool reconnect = false)
-	{
-		need_reconnect = reconnect;
-
-		if (reconnect && ST_THIS is_broken() && !ST_THIS started())
-			return ST_THIS start();
-		else if (ST_THIS is_broken())
-			return force_shutdown(reconnect);
-		else if (!ST_THIS is_shutting_down())
-			ST_THIS show_info("client link:", "being shut down gracefully.");
-
-		super::graceful_shutdown();
-	}
+		{need_reconnect = reconnect; ST_THIS dispatch_in_io_strand(boost::bind(&generic_client_socket::do_graceful_shutdown, this, reconnect));}
 
 protected:
 	Matrix* get_matrix() {return matrix;}
@@ -194,6 +171,28 @@ private:
 		unified_out::info_out(ST_ASIO_LLF " reconnecting abandoned.", ST_THIS id());
 		super::force_shutdown();
 		return false;
+	}
+
+	void do_force_shutdown(bool reconnect)
+	{
+		if (reconnect && ST_THIS is_broken() && !ST_THIS started())
+			return ST_THIS start();
+		else if (super::FORCE_SHUTTING_DOWN != ST_THIS status)
+			ST_THIS show_info("client link:", "been shut down.");
+
+		super::force_shutdown();
+	}
+
+	void do_graceful_shutdown(bool reconnect)
+	{
+		if (reconnect && ST_THIS is_broken() && !ST_THIS started())
+			return ST_THIS start();
+		else if (ST_THIS is_broken())
+			return do_force_shutdown(reconnect);
+		else if (!ST_THIS is_shutting_down())
+			ST_THIS show_info("client link:", "being shut down gracefully.");
+
+		super::graceful_shutdown();
 	}
 
 private:

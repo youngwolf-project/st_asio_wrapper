@@ -37,24 +37,8 @@ public:
 	virtual void take_over(boost::shared_ptr<generic_server_socket> socket_ptr) {} //restore this socket from socket_ptr
 
 	void disconnect() {force_shutdown();}
-	void force_shutdown()
-	{
-		if (super::FORCE_SHUTTING_DOWN != ST_THIS status)
-			ST_THIS show_info("server link:", "been shut down.");
-
-		super::force_shutdown();
-	}
-
-	//this function is not thread safe, please note.
-	void graceful_shutdown()
-	{
-		if (ST_THIS is_broken())
-			return force_shutdown();
-		else if (!ST_THIS is_shutting_down())
-			ST_THIS show_info("server link:", "being shut down gracefully.");
-
-		super::graceful_shutdown();
-	}
+	void force_shutdown() {ST_THIS dispatch_in_io_strand(boost::bind(&generic_server_socket::do_force_shutdown, this));}
+	void graceful_shutdown() {ST_THIS dispatch_in_io_strand(boost::bind(&generic_server_socket::do_graceful_shutdown, this));}
 
 protected:
 	Server& get_server() {return server;}
@@ -81,6 +65,17 @@ private:
 	//otherwise, you must protect them to not be called with reset and on_close simultaneously
 	virtual void attach_io_context(boost::asio::io_context& io_context_, unsigned refs) {server.get_service_pump().assign_io_context(io_context_, refs);}
 	virtual void detach_io_context(boost::asio::io_context& io_context_, unsigned refs) {server.get_service_pump().return_io_context(io_context_, refs);}
+
+	void do_force_shutdown() {if (super::FORCE_SHUTTING_DOWN != ST_THIS status) ST_THIS show_info("server link:", "been shut down."); super::force_shutdown();}
+	void do_graceful_shutdown()
+	{
+		if (ST_THIS is_broken())
+			return do_force_shutdown();
+		else if (!ST_THIS is_shutting_down())
+			ST_THIS show_info("server link:", "being shut down gracefully.");
+
+		super::graceful_shutdown();
+	}
 
 private:
 	Server& server;

@@ -75,12 +75,12 @@ private:
 	typedef ReaderWriter<socket<Socket, Packer, Unpacker, in_msg_type, out_msg_type, InQueue, InContainer, OutQueue, OutContainer>, out_msg_type> super;
 
 protected:
-	enum link_status {CONNECTED, FORCE_SHUTTING_DOWN, GRACEFUL_SHUTTING_DOWN, BROKEN, HANDSHAKING};
-
 	socket_base(boost::asio::io_context& io_context_) : super(io_context_), status(BROKEN) {}
 	template<typename Arg> socket_base(boost::asio::io_context& io_context_, Arg& arg) : super(io_context_, arg), status(BROKEN) {}
 
 public:
+	enum link_status {CONNECTED, FORCE_SHUTTING_DOWN, GRACEFUL_SHUTTING_DOWN, BROKEN, HANDSHAKING};
+
 	static const typename super::tid TIMER_BEGIN = super::TIMER_END;
 	static const typename super::tid TIMER_ASYNC_SHUTDOWN = TIMER_BEGIN;
 	static const typename super::tid TIMER_END = TIMER_BEGIN + 5;
@@ -230,9 +230,23 @@ public:
 	///////////////////////////////////////////////////
 
 protected:
-	void force_shutdown()
-		{ST_THIS dispatch_in_io_strand(boost::lambda::if_then(FORCE_SHUTTING_DOWN != boost::lambda::var(status), boost::lambda::bind(&socket_base::shutdown, this)));}
-	void graceful_shutdown() {ST_THIS dispatch_in_io_strand(boost::bind(&socket_base::_graceful_shutdown, this));}
+	void force_shutdown() {if (FORCE_SHUTTING_DOWN != status) shutdown();}
+	void graceful_shutdown()
+	{
+		if (is_broken())
+			shutdown();
+		else if (!is_shutting_down())
+		{
+			status = GRACEFUL_SHUTTING_DOWN;
+
+			boost::system::error_code ec;
+			ST_THIS lowest_layer().shutdown(boost::asio::socket_base::shutdown_send, ec);
+			if (ec) //graceful shutdown is impossible
+				shutdown();
+			else
+				ST_THIS set_timer(TIMER_ASYNC_SHUTDOWN, 10, boost::bind(&socket_base::shutdown_handler, this, ST_ASIO_GRACEFUL_SHUTDOWN_MAX_DURATION * 100));
+		}
+	}
 
 	//used by ssl and websocket
 	void start_graceful_shutdown_monitoring()
@@ -296,23 +310,6 @@ private:
 #ifdef ST_ASIO_SYNC_SEND
 	using super::do_direct_sync_send_msg;
 #endif
-
-	void _graceful_shutdown()
-	{
-		if (is_broken())
-			shutdown();
-		else if (!is_shutting_down())
-		{
-			status = GRACEFUL_SHUTTING_DOWN;
-
-			boost::system::error_code ec;
-			ST_THIS lowest_layer().shutdown(boost::asio::socket_base::shutdown_send, ec);
-			if (ec) //graceful shutdown is impossible
-				shutdown();
-			else
-				ST_THIS set_timer(TIMER_ASYNC_SHUTDOWN, 10, boost::bind(&socket_base::shutdown_handler, this, ST_ASIO_GRACEFUL_SHUTDOWN_MAX_DURATION * 100));
-		}
-	}
 
 	void shutdown()
 	{
