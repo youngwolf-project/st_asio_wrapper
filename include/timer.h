@@ -59,19 +59,23 @@ public:
 
 		tid id;
 		unsigned char seq;
-		timer_status status;
+		timer_status status : 8;
 		unsigned interval_ms;
-		mutable boost::mutex mutex;
 		timer_type timer;
 		handler_with_tid handler; //return true from handler to continue the timer, or the timer will stop
+		//we don't need to track this handler, for example: ST_THIS set_timer(..., ST_THIS track_async_call(boost::bind(...))),
+		//ST_THIS set_timer(..., boost::bind(...)) is enough.
+		mutable boost::mutex mutex;
 
 		timer_info(tid id_, boost::asio::io_context& io_context_) : id(id_), seq(-1), status(TIMER_CREATED), interval_ms(0), timer(io_context_) {}
-		inline bool operator==(const timer_info& other) const {return other == id;}
-		inline bool operator!=(const timer_info& other) const {return other != id;}
 		inline bool operator==(tid id_) const {return id == id_;}
 		inline bool operator!=(tid id_) const {return id != id_;}
+		inline bool operator==(const timer_info& other) const {return other == id;}
+		inline bool operator!=(const timer_info& other) const {return other != id;}
 		friend inline bool operator==(tid id, const timer_info& other) {return other == id;}
 		friend inline bool operator!=(tid id, const timer_info& other) {return other != id;}
+
+		void set_status(timer_status status_) {status = status_;}
 	};
 	typedef const timer_info timer_cinfo;
 
@@ -133,10 +137,11 @@ public:
 		boost::lock_guard<boost::mutex> lock(ti->mutex);
 		return setter(ti);
 	}
-	bool change_timer_status(tid id, typename timer_info::timer_status status) {return change_timer(id, (boost::lambda::_1->*&timer_info::status = status, true));}
+	bool change_timer_status(tid id, typename timer_info::timer_status status)
+		{return change_timer(id, (boost::lambda::bind(&timer_info::set_status, boost::lambda::_1, status), true));}
 	bool change_timer_interval(tid id, unsigned interval) {return change_timer(id, (boost::lambda::_1->*&timer_info::interval_ms = interval, true));}
-	template<typename T> bool change_timer_handler(tid id, const T& handler)
-		{return change_timer(id, (boost::lambda::_1->*&timer_info::handler = boost::lambda::constant_ref(handler), true));}
+	template<typename T>
+	bool change_timer_handler(tid id, const T& handler) {return change_timer(id, (boost::lambda::_1->*&timer_info::handler = boost::lambda::constant_ref(handler), true));}
 
 	timer_cinfo* find_timer(tid id) const
 	{
@@ -209,7 +214,8 @@ private:
 		}
 		else
 		{
-			BOOST_AUTO(handler, ti.handler); //in case the handler is changed in the execution of the handler (for example, via set_timer)
+			handler_with_tid handler;
+			handler.swap(ti.handler); //in case the handler is changed during the execution of the handler (for example, via set_timer)
 			lock.unlock();
 			bool re = handler(ti.id);
 			lock.lock();
@@ -218,12 +224,12 @@ private:
 			if (prev_seq != ti.seq || timer_info::TIMER_STARTED != ti.status)
 				;
 			else if (!re)
-			{
 				ti.status = timer_info::TIMER_CANCELED;
-				ti.handler = NULL;
-			}
 			else
 			{
+				if (!ti.handler) //restore the handler if it's not set during the execution of the handler (for example, via set_timer)
+					handler.swap(ti.handler);
+
 #ifdef ST_ASIO_ALIGNED_TIMER
 				unsigned elapsed_ms = (unsigned) boost::chrono::duration_cast<boost::chrono::milliseconds>(boost::chrono::system_clock::now() - begin_time).count();
 				if (elapsed_ms > ti.interval_ms)

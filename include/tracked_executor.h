@@ -37,7 +37,7 @@ protected:
 	tracked_executor(boost::asio::io_context& _io_context_) : io_context_(_io_context_), aci(boost::make_shared<char>((char) ST_ASIO_MIN_ACI_REF)) {}
 	virtual ~tracked_executor() {}
 
-	long get_aci_ref() const {return aci.use_count();}
+	long get_aci_ref() const {return aci.use_count();} //how many async task is performing
 	bool is_async_calling() const {return aci.use_count() > 1;}
 	int is_last_async_call() const //can only be called in callbacks, 0-not, -1-fault error, 1-yes
 	{
@@ -101,11 +101,9 @@ protected:
 	inline void set_async_calling(bool value) {aci = value;}
 
 	//convert to boost::function is a waste, but we have no choice without c++0x
-	template<typename F>
-	inline handler_with_error make_strand_handler_error(ST_STRAND_QUALIFIER boost::asio::io_context::strand& strand, const F& handler) const
+	template<typename F> inline handler_with_error make_strand_handler_error(ST_STRAND_QUALIFIER boost::asio::io_context::strand& strand, const F& handler) const
 		{return make_strand_handler(strand, handler);}
-	template<typename F>
-	inline handler_with_error_size make_strand_handler_error_size(ST_STRAND_QUALIFIER boost::asio::io_context::strand& strand, const F& handler) const
+	template<typename F> inline handler_with_error_size make_strand_handler_error_size(ST_STRAND_QUALIFIER boost::asio::io_context::strand& strand, const F& handler) const
 		{return make_strand_handler(strand, handler);}
 
 private:
