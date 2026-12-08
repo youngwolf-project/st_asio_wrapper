@@ -63,11 +63,11 @@ public:
 		unsigned interval_ms;
 		timer_type timer;
 		handler_with_tid handler; //return true from handler to continue the timer, or the timer will stop
-		//we don't need to track this handler, for example: ST_THIS set_timer(..., ST_THIS track_async_call(boost::bind(...))),
+		//please don't track this handler, for example: ST_THIS set_timer(..., ST_THIS track_async_call(boost::bind(...))),
 		//ST_THIS set_timer(..., boost::bind(...)) is enough.
 		mutable boost::mutex mutex;
 
-		timer_info(tid id_, boost::asio::io_context& io_context_) : id(id_), seq(-1), status(TIMER_CREATED), interval_ms(0), timer(io_context_) {}
+		timer_info(tid id_, boost::asio::io_context& io_context) : id(id_), seq(-1), status(TIMER_CREATED), interval_ms(0), timer(io_context) {}
 		inline bool operator==(tid id_) const {return id == id_;}
 		inline bool operator!=(tid id_) const {return id != id_;}
 		inline bool operator==(const timer_info& other) const {return other == id;}
@@ -79,27 +79,8 @@ public:
 	};
 	typedef const timer_info timer_cinfo;
 
-	timer(boost::asio::io_context& io_context_) : Executor(io_context_), io_context_refs(1) {}
+	timer(boost::asio::io_context& io_context_) : Executor(io_context_), io_context(io_context_) {}
 	~timer() {stop_all_timer();}
-
-	unsigned get_io_context_refs() const {return io_context_refs;}
-	void add_io_context_refs(unsigned count)
-	{
-		if (count > 0)
-		{
-			io_context_refs += count;
-			attach_io_context(io_context_, count);
-		}
-	}
-	void sub_io_context_refs(unsigned count)
-	{
-		if (count > 0 && io_context_refs >= count)
-		{
-			io_context_refs -= count;
-			detach_io_context(io_context_, count);
-		}
-	}
-	void clear_io_context_refs() {sub_io_context_refs(io_context_refs);}
 
 	template<typename T> bool create_or_update_timer(tid id, unsigned interval, const T& handler, bool start = false)
 	{
@@ -109,7 +90,7 @@ public:
 			BOOST_AUTO(iter, std::find(timer_can.begin(), timer_can.end(), id));
 			if (iter == timer_can.end())
 			{
-				try {timer_can.emplace_back(id, boost::ref(io_context_)); ti = &timer_can.back();}
+				try {timer_can.emplace_back(id, boost::ref(io_context)); ti = &timer_can.back();}
 				catch (const std::exception& e) {unified_out::error_out("cannot create timer %d (%s)", id, e.what()); return false;}
 			}
 			else
@@ -175,11 +156,6 @@ public:
 	DO_SOMETHING_TO_ALL_MUTEX(timer_can, timer_can_mutex, boost::lock_guard<boost::mutex>)
 	DO_SOMETHING_TO_ONE_MUTEX(timer_can, timer_can_mutex, boost::lock_guard<boost::mutex>)
 
-protected:
-	void reset_io_context_refs() {if (0 == io_context_refs) add_io_context_refs(1);}
-	virtual void attach_io_context(boost::asio::io_context& io_context_, unsigned refs) {}
-	virtual void detach_io_context(boost::asio::io_context& io_context_, unsigned refs) {}
-
 private:
 	timer_info* find_timer(tid id) {return const_cast<timer_info*>(static_cast<const timer*>(this)->find_timer(id));}
 
@@ -193,7 +169,7 @@ private:
 		ti.timer.expires_from_now(milliseconds(interval_ms));
 #endif
 		//if timer already started, this will cancel it first
-		ti.timer.async_wait(ST_THIS track_async_call_error(boost::bind(&timer::timer_handler, this, boost::asio::placeholders::error, boost::ref(ti), ++ti.seq)));
+		ti.timer.async_wait(ST_THIS track_async_call(boost::bind(&timer::timer_handler, this, boost::asio::placeholders::error, boost::ref(ti), ++ti.seq)));
 		return true;
 	}
 
@@ -203,8 +179,7 @@ private:
 		BOOST_AUTO(begin_time, boost::chrono::system_clock::now());
 #endif
 		boost::unique_lock<boost::mutex> lock(ti.mutex);
-		//the same timer is started again, or
-		//the timer has been stopped, which means stop_timer can also invalidate cumulative timer callbacks
+		//the same timer is started again, or been stopped, which means stop_timer can also invalidate cumulative timer callbacks
 		if (prev_seq != ti.seq || timer_info::TIMER_STARTED != ti.status)
 			;
 		else if (ec || !ti.handler)
@@ -260,8 +235,7 @@ private:
 	container_type timer_can;
 	mutable boost::mutex timer_can_mutex;
 
-	using Executor::io_context_;
-	unsigned io_context_refs;
+	boost::asio::io_context& io_context;
 };
 
 } //namespace

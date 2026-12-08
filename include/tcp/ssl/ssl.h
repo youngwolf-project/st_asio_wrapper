@@ -62,8 +62,8 @@ private:
 		InQueue, InContainer, OutQueue, OutContainer> > super;
 
 public:
-	client_socket_base(boost::asio::io_context& io_context_, boost::asio::ssl::context& ctx_) : super(io_context_, ctx_) {}
-	client_socket_base(Matrix& matrix_, boost::asio::ssl::context& ctx_) : super(matrix_, ctx_) {}
+	client_socket_base(boost::asio::io_context& io_context, boost::asio::ssl::context& ctx) : super(io_context, ctx) {}
+	client_socket_base(Matrix& matrix, boost::asio::ssl::context& ctx) : super(matrix, ctx) {}
 
 	virtual const char* type_name() const {return "SSL (client endpoint)";}
 	virtual int type_id() const {return 3;}
@@ -93,7 +93,7 @@ private:
 		{
 			ST_THIS status = super::HANDSHAKING;
 			ST_THIS next_layer().async_handshake(boost::asio::ssl::stream_base::client,
-				ST_THIS track_async_call_error(boost::bind(&client_socket_base::handle_handshake, this, boost::asio::placeholders::error)));
+				ST_THIS track_async_call(boost::bind(&client_socket_base::handle_handshake, this, boost::asio::placeholders::error)));
 		}
 		else
 			super::connect_handler(ec);
@@ -136,7 +136,7 @@ private:
 		InQueue, InContainer, OutQueue, OutContainer> > super;
 
 public:
-	server_socket_base(Server& server_, boost::asio::ssl::context& ctx_) : super(server_, ctx_) {}
+	server_socket_base(Server& server_, boost::asio::ssl::context& ctx) : super(server_, ctx) {}
 
 	virtual const char* type_name() const {return "SSL (server endpoint)";}
 	virtual int type_id() const {return 4;}
@@ -154,7 +154,7 @@ protected:
 	{
 		ST_THIS status = super::HANDSHAKING;
 		ST_THIS next_layer().async_handshake(boost::asio::ssl::stream_base::server,
-			ST_THIS track_async_call_error(boost::bind(&server_socket_base::handle_handshake, this, boost::asio::placeholders::error)));
+			ST_THIS track_async_call(boost::bind(&server_socket_base::handle_handshake, this, boost::asio::placeholders::error)));
 		return true;
 	}
 
@@ -181,7 +181,7 @@ private:
 	typedef tcp::single_client_base<Socket> super;
 
 public:
-	single_client_base(service_pump& service_pump_, const boost::shared_ptr<boost::asio::ssl::context>& ctx_) : super(service_pump_, *ctx_), ctx_holder(ctx_) {}
+	single_client_base(service_pump& service_pump_, const boost::shared_ptr<boost::asio::ssl::context>& ctx) : super(service_pump_, *ctx), ctx_holder(ctx) {}
 
 protected:
 	virtual bool init() {if (0 == ST_THIS get_io_context_refs()) ST_THIS reset_next_layer(ST_THIS get_context()); return super::init();}

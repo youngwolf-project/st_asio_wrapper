@@ -28,8 +28,8 @@ public:
 	static const typename super::tid TIMER_END = TIMER_BEGIN + 5;
 
 protected:
-	generic_client_socket(boost::asio::io_context& io_context_) : super(io_context_), need_reconnect(ST_ASIO_RECONNECT), matrix(NULL) {}
-	template<typename Arg> generic_client_socket(boost::asio::io_context& io_context_, Arg& arg) : super(io_context_, arg), need_reconnect(ST_ASIO_RECONNECT), matrix(NULL) {}
+	generic_client_socket(boost::asio::io_context& io_context) : super(io_context), need_reconnect(ST_ASIO_RECONNECT), matrix(NULL) {}
+	template<typename Arg> generic_client_socket(boost::asio::io_context& io_context, Arg& arg) : super(io_context, arg), need_reconnect(ST_ASIO_RECONNECT), matrix(NULL) {}
 
 	generic_client_socket(Matrix& matrix_) : super(matrix_.get_service_pump()), need_reconnect(ST_ASIO_RECONNECT), matrix(&matrix_) {}
 	template<typename Arg> generic_client_socket(Matrix& matrix_, Arg& arg) : super(matrix_.get_service_pump(), arg), need_reconnect(ST_ASIO_RECONNECT), matrix(&matrix_) {}
@@ -134,13 +134,13 @@ private:
 	// 2. use this->post or this->set_timer to emit an async event, then in the callback.
 	//otherwise, you must protect them to not be called with reset and on_close simultaneously
 	//actually, you're recommended to not use them, use add_socket instead.
-	virtual void attach_io_context(boost::asio::io_context& io_context_, unsigned refs) {if (NULL != matrix) matrix->get_service_pump().assign_io_context(io_context_, refs);}
-	virtual void detach_io_context(boost::asio::io_context& io_context_, unsigned refs) {if (NULL != matrix) matrix->get_service_pump().return_io_context(io_context_, refs);}
+	virtual void attach_io_context(boost::asio::io_context& io_context, unsigned refs) {if (NULL != matrix) matrix->get_service_pump().assign_io_context(io_context, refs);}
+	virtual void detach_io_context(boost::asio::io_context& io_context, unsigned refs) {if (NULL != matrix) matrix->get_service_pump().return_io_context(io_context, refs);}
 
 	bool connect()
 	{
 		ST_THIS lowest_layer().async_connect(server_addr,
-			ST_THIS track_async_call_error(boost::bind(&generic_client_socket::connect_handler, this, boost::asio::placeholders::error)));
+			ST_THIS track_async_call(boost::bind(&generic_client_socket::connect_handler, this, boost::asio::placeholders::error)));
 		return true;
 	}
 
@@ -213,12 +213,12 @@ private:
 	typedef generic_client_socket<socket_base<Socket, Packer, Unpacker, InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>, Matrix> super;
 
 public:
-	client_socket_base(boost::asio::io_context& io_context_) : super(io_context_) {set_server_addr(ST_ASIO_SERVER_PORT, ST_ASIO_SERVER_IP);}
+	client_socket_base(boost::asio::io_context& io_context) : super(io_context) {set_server_addr(ST_ASIO_SERVER_PORT, ST_ASIO_SERVER_IP);}
 	template<typename Arg>
-	client_socket_base(boost::asio::io_context& io_context_, Arg& arg) : super(io_context_, arg) {set_server_addr(ST_ASIO_SERVER_PORT, ST_ASIO_SERVER_IP);}
+	client_socket_base(boost::asio::io_context& io_context, Arg& arg) : super(io_context, arg) {set_server_addr(ST_ASIO_SERVER_PORT, ST_ASIO_SERVER_IP);}
 
-	client_socket_base(Matrix& matrix_) : super(matrix_) {set_server_addr(ST_ASIO_SERVER_PORT, ST_ASIO_SERVER_IP);}
-	template<typename Arg> client_socket_base(Matrix& matrix_, Arg& arg) : super(matrix_, arg) {set_server_addr(ST_ASIO_SERVER_PORT, ST_ASIO_SERVER_IP);}
+	client_socket_base(Matrix& matrix) : super(matrix) {set_server_addr(ST_ASIO_SERVER_PORT, ST_ASIO_SERVER_IP);}
+	template<typename Arg> client_socket_base(Matrix& matrix, Arg& arg) : super(matrix, arg) {set_server_addr(ST_ASIO_SERVER_PORT, ST_ASIO_SERVER_IP);}
 
 	using super::set_local_addr;
 	bool set_local_addr(unsigned short port, const std::string& ip = std::string()) {return set_addr(port, ip, &super::set_local_addr, this);}
@@ -262,8 +262,8 @@ private:
 	typedef generic_client_socket<socket_base<Family::socket, Packer, Unpacker, InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>, Matrix, Family> super;
 
 public:
-	unix_client_socket_base(boost::asio::io_context& io_context_) : super(io_context_) {set_server_addr("./st-unix-socket");}
-	unix_client_socket_base(Matrix& matrix_) : super(matrix_) {set_server_addr("./st-unix-socket");}
+	unix_client_socket_base(boost::asio::io_context& io_context) : super(io_context) {set_server_addr("./st-unix-socket");}
+	unix_client_socket_base(Matrix& matrix) : super(matrix) {set_server_addr("./st-unix-socket");}
 
 	using super::set_local_addr;
 	bool set_local_addr(const std::string& file_name) {return file_name.empty() ? false : set_local_addr(Family::endpoint(file_name));}

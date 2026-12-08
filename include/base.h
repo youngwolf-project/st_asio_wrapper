@@ -31,6 +31,7 @@
 #else
 #include <boost/bind.hpp>
 #endif
+#include <boost/static_assert.hpp>
 #include <boost/typeof/typeof.hpp>
 #include <boost/container/list.hpp>
 #include <boost/lambda/lambda.hpp>
@@ -40,7 +41,7 @@
 #include <boost/atomic.hpp>
 #endif
 
-#include "config.h"
+#include "tracked_executor.h"
 
 namespace st_asio_wrapper
 {
@@ -117,7 +118,6 @@ private:
 	atomic_flag& atomic;
 };
 
-class tracked_executor;
 class service_pump;
 class i_matrix
 {
@@ -597,9 +597,10 @@ template<typename T> struct obj_with_begin_time_promise : public obj_with_begin_
 	typedef boost::BOOST_THREAD_FUTURE<sync_call_result> future;
 	typedef obj_with_begin_time<T> super;
 
+	//for reference lvalues, they become empty after used here, see obj_with_begin_time for more details.
 	obj_with_begin_time_promise(bool need_promise = false) {check_and_create_promise(need_promise);}
-	obj_with_begin_time_promise(T& obj, bool need_promise = false) : super(obj) {check_and_create_promise(need_promise);}
 	obj_with_begin_time_promise(const T& obj, bool need_promise = false) : super(obj) {check_and_create_promise(need_promise);}
+	obj_with_begin_time_promise(T& obj, bool need_promise = false) : super(obj) {check_and_create_promise(need_promise);}
 	obj_with_begin_time_promise(const obj_with_begin_time_promise& other) : super(other), p(other.p) {}
 	obj_with_begin_time_promise(obj_with_begin_time_promise& other) : super(other) {p.swap(other.p);}
 	obj_with_begin_time_promise& operator=(const obj_with_begin_time_promise& other) {super::operator=(other); p = other.p; return *this;}

@@ -225,8 +225,8 @@ private:
 	// 1. on_xxxx callbacks on this object;
 	// 2. use this->post or this->set_timer to emit an async event, then in the callback.
 	//otherwise, you must protect them to not be called with reset and on_close simultaneously
-	virtual void attach_io_context(boost::asio::io_context& io_context_, unsigned refs) {get_service_pump().assign_io_context(io_context_, refs);}
-	virtual void detach_io_context(boost::asio::io_context& io_context_, unsigned refs) {get_service_pump().return_io_context(io_context_, refs);}
+	virtual void attach_io_context(boost::asio::io_context& io_context, unsigned refs) {get_service_pump().assign_io_context(io_context, refs);}
+	virtual void detach_io_context(boost::asio::io_context& io_context, unsigned refs) {get_service_pump().return_io_context(io_context, refs);}
 
 	void accept_handler(const boost::system::error_code& ec, typename Pool::object_ctype& socket_ptr)
 	{

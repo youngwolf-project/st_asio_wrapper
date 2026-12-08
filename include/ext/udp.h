@@ -37,8 +37,8 @@ private:
 	typedef st_asio_wrapper::udp::socket_base<ST_ASIO_DEFAULT_PACKER, ST_ASIO_DEFAULT_UDP_UNPACKER, Matrix> super;
 
 public:
-	socket2(boost::asio::io_context& io_context_) : super(io_context_) {}
-	socket2(Matrix& matrix_) : super(matrix_) {}
+	socket2(boost::asio::io_context& io_context) : super(io_context) {}
+	socket2(Matrix& matrix) : super(matrix) {}
 };
 typedef st_asio_wrapper::udp::single_socket_service_base<socket> single_socket_service;
 typedef st_asio_wrapper::udp::multi_socket_service_base<socket> multi_socket_service;
@@ -62,8 +62,8 @@ private:
 	typedef st_asio_wrapper::udp::unix_socket_base<ST_ASIO_DEFAULT_PACKER, ST_ASIO_DEFAULT_UDP_UNPACKER, Matrix> super;
 
 public:
-	unix_socket2(boost::asio::io_context& io_context_) : super(io_context_) {}
-	unix_socket2(Matrix& matrix_) : super(matrix_) {}
+	unix_socket2(boost::asio::io_context& io_context) : super(io_context) {}
+	unix_socket2(Matrix& matrix) : super(matrix) {}
 };
 typedef st_asio_wrapper::udp::single_socket_service_base<unix_socket> unix_single_socket_service;
 typedef st_asio_wrapper::udp::multi_socket_service_base<unix_socket> unix_multi_socket_service;

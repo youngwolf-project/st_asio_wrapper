@@ -31,7 +31,7 @@ using namespace st_asio_wrapper::ext::tcp;
 class echo_socket : public client_socket
 {
 public:
-	echo_socket(i_matrix& matrix_) : client_socket(matrix_), max_delay(1.f), msg_len(ST_ASIO_MSG_BUFFER_SIZE - ST_ASIO_HEAD_LEN) {unpacker()->stripped(false);}
+	echo_socket(i_matrix& matrix) : client_socket(matrix), max_delay(1.f), msg_len(ST_ASIO_MSG_BUFFER_SIZE - ST_ASIO_HEAD_LEN) {unpacker()->stripped(false);}
 	void begin(float max_delay_, size_t msg_len_) {max_delay = max_delay_; msg_len = msg_len_;}
 
 protected:

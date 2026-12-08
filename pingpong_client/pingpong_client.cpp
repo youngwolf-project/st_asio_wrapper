@@ -37,7 +37,7 @@ atomic<unsigned short> completed_session_num;
 class echo_socket : public client_socket
 {
 public:
-	echo_socket(i_matrix& matrix_) : client_socket(matrix_) {}
+	echo_socket(i_matrix& matrix) : client_socket(matrix) {}
 
 	void begin(size_t msg_num, const char* msg, size_t msg_len)
 	{

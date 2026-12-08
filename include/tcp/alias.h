@@ -28,11 +28,11 @@ private:
 	typedef client_socket_base<Packer, Unpacker, Matrix, Socket, InQueue, InContainer, OutQueue, OutContainer, ReaderWriter> super;
 
 public:
-	connector_base(boost::asio::io_context& io_context_) : super(io_context_) {}
-	template<typename Arg> connector_base(boost::asio::io_context& io_context_, Arg& arg) : super(io_context_, arg) {}
+	connector_base(boost::asio::io_context& io_context) : super(io_context) {}
+	template<typename Arg> connector_base(boost::asio::io_context& io_context, Arg& arg) : super(io_context, arg) {}
 
-	connector_base(Matrix& matrix_) : super(matrix_) {}
-	template<typename Arg> connector_base(Matrix& matrix_, Arg& arg) : super(matrix_, arg) {}
+	connector_base(Matrix& matrix) : super(matrix) {}
+	template<typename Arg> connector_base(Matrix& matrix, Arg& arg) : super(matrix, arg) {}
 };
 
 template<typename Socket, typename Pool = object_pool<Socket>, typename Matrix = i_matrix> class client_base : public multi_client_base<Socket, Pool, Matrix>

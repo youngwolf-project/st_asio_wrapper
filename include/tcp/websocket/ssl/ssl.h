@@ -102,7 +102,7 @@ private:
 
 		// Perform the SSL handshake
 		this->next_layer().next_layer().async_handshake(boost::asio::ssl::stream_base::client,
-			this->track_async_call_error([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
+			this->track_async_call([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
 	}
 
 	void handle_handshake(const boost::system::error_code& ec)
@@ -139,7 +139,7 @@ protected:
 #endif
 		// Perform the SSL handshake
 		this->next_layer().next_layer().async_handshake(boost::asio::ssl::stream_base::server,
-			this->track_async_call_error([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
+			this->track_async_call([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
 		return true;
 	}
 

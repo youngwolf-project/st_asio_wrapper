@@ -57,7 +57,7 @@ using namespace st_asio_wrapper::ext::tcp::proxy;
 class short_client : public st_asio_wrapper::tcp::multi_client_base<callbacks::c_socket<socks4::client_socket> >
 {
 public:
-	short_client(service_pump& service_pump_) : multi_client_base<callbacks::c_socket<socks4::client_socket> >(service_pump_) {set_server_addr(ST_ASIO_SERVER_PORT);}
+	short_client(service_pump& service_pump_) : multi_client_base(service_pump_) {set_server_addr(ST_ASIO_SERVER_PORT);}
 
 	void set_server_addr(unsigned short _port, const std::string& _ip = ST_ASIO_SERVER_IP) {port = _port; ip = _ip;}
 	bool send_msg(const std::string& msg) {return send_msg(msg, port, ip);}

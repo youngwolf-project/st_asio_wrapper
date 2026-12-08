@@ -28,8 +28,8 @@ private:
 	typedef st_asio_wrapper::tcp::client_socket_base<Packer, Unpacker, Matrix, Socket, InQueue, InContainer, OutQueue, OutContainer> super;
 
 public:
-	client_socket_base(boost::asio::io_context& io_context_) : super(io_context_), req_len(0) {}
-	client_socket_base(Matrix& matrix_) : super(matrix_), req_len(0) {}
+	client_socket_base(boost::asio::io_context& io_context) : super(io_context), req_len(0) {}
+	client_socket_base(Matrix& matrix) : super(matrix), req_len(0) {}
 
 	virtual const char* type_name() const {return "SOCKS4 (client endpoint)";}
 	virtual int type_id() const {return 5;}
@@ -63,7 +63,7 @@ private:
 
 		unified_out::info_out("connected to the proxy server, begin to negotiate with it.");
 		ST_THIS status = super::HANDSHAKING;
-		boost::asio::async_write(ST_THIS next_layer(), boost::asio::buffer(buff, req_len), ST_THIS track_async_call_error_size(
+		boost::asio::async_write(ST_THIS next_layer(), boost::asio::buffer(buff, req_len), ST_THIS track_async_call(
 			boost::bind(&client_socket_base::send_handler, this, boost::asio::placeholders::error, boost::asio::placeholders::bytes_transferred)));
 	}
 
@@ -75,7 +75,7 @@ private:
 			ST_THIS force_shutdown(false);
 		}
 		else
-			boost::asio::async_read(ST_THIS next_layer(), boost::asio::buffer(buff, 8), ST_THIS track_async_call_error_size(
+			boost::asio::async_read(ST_THIS next_layer(), boost::asio::buffer(buff, 8), ST_THIS track_async_call(
 				boost::bind(&client_socket_base::recv_handler, this, boost::asio::placeholders::error, boost::asio::placeholders::bytes_transferred)));
 	}
 
@@ -115,8 +115,8 @@ private:
 	typedef st_asio_wrapper::tcp::client_socket_base<Packer, Unpacker, Matrix, Socket, InQueue, InContainer, OutQueue, OutContainer> super;
 
 public:
-	client_socket_base(boost::asio::io_context& io_context_) : super(io_context_), req_len(0), res_len(0), step(-1), target_port(0) {}
-	client_socket_base(Matrix& matrix_) : super(matrix_), req_len(0), res_len(0), step(-1), target_port(0) {}
+	client_socket_base(boost::asio::io_context& io_context) : super(io_context), req_len(0), res_len(0), step(-1), target_port(0) {}
+	client_socket_base(Matrix& matrix) : super(matrix), req_len(0), res_len(0), step(-1), target_port(0) {}
 
 	virtual const char* type_name() const {return "SOCKS5 (client endpoint)";}
 	virtual int type_id() const {return 6;}
@@ -188,7 +188,7 @@ private:
 		}
 		buff[2] = 0;
 
-		boost::asio::async_write(ST_THIS next_layer(), boost::asio::buffer(buff, req_len), ST_THIS track_async_call_error_size(
+		boost::asio::async_write(ST_THIS next_layer(), boost::asio::buffer(buff, req_len), ST_THIS track_async_call(
 			boost::bind(&client_socket_base::send_handler, this, boost::asio::placeholders::error, boost::asio::placeholders::bytes_transferred)));
 	}
 
@@ -203,7 +203,7 @@ private:
 		memcpy(boost::next(buff, 3 + username.size()), password.data(), password.size());
 		req_len = 1 + 1 + username.size() + 1 + password.size();
 
-		boost::asio::async_write(ST_THIS next_layer(), boost::asio::buffer(buff, req_len), ST_THIS track_async_call_error_size(
+		boost::asio::async_write(ST_THIS next_layer(), boost::asio::buffer(buff, req_len), ST_THIS track_async_call(
 			boost::bind(&client_socket_base::send_handler, this, boost::asio::placeholders::error, boost::asio::placeholders::bytes_transferred)));
 	}
 
@@ -245,7 +245,7 @@ private:
 			req_len = 22;
 		}
 
-		boost::asio::async_write(ST_THIS next_layer(), boost::asio::buffer(buff, req_len), ST_THIS track_async_call_error_size(
+		boost::asio::async_write(ST_THIS next_layer(), boost::asio::buffer(buff, req_len), ST_THIS track_async_call(
 			boost::bind(&client_socket_base::send_handler, this, boost::asio::placeholders::error, boost::asio::placeholders::bytes_transferred)));
 	}
 
@@ -259,7 +259,7 @@ private:
 		else
 		{
 			++step;
-			ST_THIS next_layer().async_read_some(boost::asio::buffer(buff, sizeof(buff)), ST_THIS track_async_call_error_size(
+			ST_THIS next_layer().async_read_some(boost::asio::buffer(buff, sizeof(buff)), ST_THIS track_async_call(
 				boost::bind(&client_socket_base::recv_handler, this, boost::asio::placeholders::error, boost::asio::placeholders::bytes_transferred)));
 		}
 	}
@@ -359,7 +359,7 @@ private:
 				ST_THIS force_shutdown(false);
 			}
 			else
-				ST_THIS next_layer().async_read_some(boost::asio::buffer(boost::next(buff, res_len), sizeof(buff) - res_len), ST_THIS track_async_call_error_size(
+				ST_THIS next_layer().async_read_some(boost::asio::buffer(boost::next(buff, res_len), sizeof(buff) - res_len), ST_THIS track_async_call(
 					boost::bind(&client_socket_base::recv_handler, this, boost::asio::placeholders::error, boost::asio::placeholders::bytes_transferred)));
 		}
 	}

@@ -26,7 +26,7 @@ public:
 class file_socket : public base_socket, public client_socket2<file_matrix>
 {
 public:
-	file_socket(file_matrix& matrix_) : client_socket2<file_matrix>(matrix_), index(-1) {}
+	file_socket(file_matrix& matrix) : client_socket2<file_matrix>(matrix), index(-1) {}
 	virtual ~file_socket() {clear();}
 
 	//reset all, be ensure that there's no any operations performed on this file_socket when invoke it

@@ -101,7 +101,7 @@ protected:
 		//if (boost::asio::error::operation_not_supported == ec)
 		//	this->next_layer().lowest_layer().close(ec);
 		this->next_layer().async_close(boost::beast::websocket::close_code::normal,
-			this->track_async_call_error([this](const boost::system::error_code& ec) {this->show_error_info(ec, "websocket link", "async shutdown failed");}));
+			this->track_async_call([this](const boost::system::error_code& ec) {this->show_error_info(ec, "websocket link", "async shutdown failed");}));
 	}
 };
 
@@ -163,7 +163,7 @@ protected:
 		// See https://tools.ietf.org/html/rfc7230#section-5.4
 		// Perform the websocket handshake
 		this->next_layer().async_handshake(this->endpoint_to_string(this->get_server_addr()), "/",
-			this->track_async_call_error([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
+			this->track_async_call([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
 	}
 
 private:
@@ -212,7 +212,7 @@ protected:
 		}));
 #endif
 		// Accept the websocket handshake
-		this->next_layer().async_accept(this->track_async_call_error([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
+		this->next_layer().async_accept(this->track_async_call([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
 		return true;
 	}
 

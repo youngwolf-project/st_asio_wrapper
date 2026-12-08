@@ -12,7 +12,7 @@ typedef client_socket_base<ST_ASIO_DEFAULT_PACKER, ST_ASIO_DEFAULT_UNPACKER, my_
 class my_client_socket : public my_client_socket_base
 {
 public:
-	my_client_socket(my_matrix& matrix_) : my_client_socket_base(matrix_)
+	my_client_socket(my_matrix& matrix) : my_client_socket_base(matrix)
 	{
 #if 3 == PACKER_UNPACKER_TYPE
 		boost::dynamic_pointer_cast<ST_ASIO_DEFAULT_PACKER>(packer())->prefix_suffix("", "\n");

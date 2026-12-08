@@ -20,8 +20,8 @@ namespace st_asio_wrapper { namespace tcp {
 template<typename Socket, typename OutMsgType> class reader_writer : public Socket
 {
 public:
-	reader_writer(boost::asio::io_context& io_context_) : Socket(io_context_) {}
-	template<typename Arg> reader_writer(boost::asio::io_context& io_context_, Arg& arg) : Socket(io_context_, arg) {}
+	reader_writer(boost::asio::io_context& io_context) : Socket(io_context) {}
+	template<typename Arg> reader_writer(boost::asio::io_context& io_context, Arg& arg) : Socket(io_context, arg) {}
 
 protected:
 	template<typename F> bool async_read(const F& handler)
@@ -75,8 +75,8 @@ private:
 	typedef ReaderWriter<socket<Socket, Packer, Unpacker, in_msg_type, out_msg_type, InQueue, InContainer, OutQueue, OutContainer>, out_msg_type> super;
 
 protected:
-	socket_base(boost::asio::io_context& io_context_) : super(io_context_), status(BROKEN) {}
-	template<typename Arg> socket_base(boost::asio::io_context& io_context_, Arg& arg) : super(io_context_, arg), status(BROKEN) {}
+	socket_base(boost::asio::io_context& io_context) : super(io_context), status(BROKEN) {}
+	template<typename Arg> socket_base(boost::asio::io_context& io_context, Arg& arg) : super(io_context, arg), status(BROKEN) {}
 
 public:
 	enum link_status {CONNECTED, FORCE_SHUTTING_DOWN, GRACEFUL_SHUTTING_DOWN, BROKEN, HANDSHAKING};
