@@ -19,7 +19,7 @@
 namespace st_asio_wrapper
 {
 
-#if 0 == ASCS_DELAY_CLOSE
+#if 0 == ST_ASIO_DELAY_CLOSE
 class async_call_tracker
 {
 protected:
@@ -65,7 +65,7 @@ class tracked_executor : public executor_base<async_call_tracker>
 protected:
 	tracked_executor(boost::asio::io_context& io_context) : executor_base<async_call_tracker>(io_context) {}
 };
-#elif
+#else
 class dummy_async_call_tracker : public forwarder
 {
 protected:

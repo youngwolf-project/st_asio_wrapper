@@ -144,10 +144,10 @@ int main(int argc, const char* argv[])
 		"type " QUIT_COMMAND " to end.");
 
 	service_pump sp;
-#ifndef ASCS_DECREASE_THREAD_AT_RUNTIME
+#ifndef ST_ASIO_DECREASE_THREAD_AT_RUNTIME
 	//if you want to decrease service thread at runtime, then you cannot use multiple io_context, if somebody indeed needs it, please let me know.
 	//with multiple io_context, the number of service thread must be bigger than or equal to the number of io_context, please note.
-	//with multiple io_context, please also define macro ASCS_AVOID_AUTO_STOP_SERVICE.
+	//with multiple io_context, please also define macro ST_ASIO_AVOID_AUTO_STOP_SERVICE.
 	sp.set_io_context_num(8);
 #endif
 	server_base<echo_socket, timed_object_pool<object_pool<echo_socket> > > echo_server(sp);
