@@ -39,7 +39,10 @@ protected:
 #ifdef ST_ASIO_SYNC_DISPATCH
 	virtual size_t on_msg(list<out_msg_type>& msg_can)
 	{
-		for (BOOST_AUTO(iter, msg_can.begin()); iter != msg_can.end(); ++iter) direct_send_msg(*iter, true);
+		direct_send_msgs(msg_can);
+		//for (BOOST_AUTO(iter, msg_can.begin()); iter != msg_can.end(); ++iter) direct_send_msg(as_tvalue(*iter), true);
+		//st_asio_wrapper::do_something_to_all(msg_can, boost::lambda::bind(&echo_socket::template direct_send_msg<tvalue<out_msg_type> >, this,
+		//	boost::lambda::bind(&as_tvalue<out_msg_type>, boost::lambda::_1), true, false));
 		msg_can.clear();
 
 		return 1;
@@ -52,11 +55,12 @@ protected:
 		out_container_type tmp_can;
 		msg_can.swap(tmp_can);
 
-		for (BOOST_AUTO(iter, tmp_can.begin()); iter != tmp_can.end(); ++iter) direct_send_msg(*iter, true);
+		direct_send_msgs(tmp_can);
+		//for (BOOST_AUTO(iter, tmp_can.begin()); iter != tmp_can.end(); ++iter) direct_send_msg(as_tvalue(*iter), true);
 		return tmp_can.size();
 	}
 #else
-	virtual bool on_msg_handle(out_msg_type& msg) {direct_send_msg(msg, true); return true;}
+	virtual bool on_msg_handle(out_msg_type& msg) {direct_send_msg(as_tvalue(msg), true); return true;}
 #endif
 	//msg handling end
 };
@@ -67,7 +71,8 @@ public:
 	echo_server(service_pump& service_pump_) : server_base<echo_socket>(service_pump_) {}
 
 protected:
-	virtual bool on_accept(object_ctype& socket_ptr) {boost::asio::ip::tcp::no_delay option(true); socket_ptr->lowest_layer().set_option(option); return true;}
+	virtual bool on_accept(object_ctype& socket_ptr)
+		{boost::asio::ip::tcp::no_delay option(true); socket_ptr->lowest_layer().set_option(option); return true;}
 	virtual void start_next_accept()
 	{
 		//after we accepted ST_ASIO_ASYNC_ACCEPT_NUM - 10 connections, we start to create new echo_socket objects (one echo_socket per one accepting)

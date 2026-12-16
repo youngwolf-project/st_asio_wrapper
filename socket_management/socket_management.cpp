@@ -31,12 +31,6 @@
 #endif
 //configuration
 
-#include "../include/ext/tcp.h"
-using namespace st_asio_wrapper;
-using namespace st_asio_wrapper::tcp;
-using namespace st_asio_wrapper::ext;
-//using namespace st_asio_wrapper::ext::tcp;
-
 #include "server.h"
 #include "client.h"
 
@@ -76,7 +70,7 @@ int main(int argc, const char* argv[])
 #if 2 == PACKER_UNPACKER_TYPE
 				{
 					std::string msg(1024, '$'); //the default fixed length is 1024
-					client.send_msg(name, msg);
+					client.send_msg(name, as_tvalue(msg));
 				}
 #else
 					client.send_msg(name, *iter);

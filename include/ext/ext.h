@@ -53,6 +53,10 @@ namespace st_asio_wrapper { namespace ext {
 class string_buffer : public std::string, public i_buffer
 {
 public:
+	string_buffer() {}
+	string_buffer(const char* s) : std::string(s) {}
+	string_buffer(const char* s, size_t count) : std::string(s, count) {}
+
 	virtual bool empty() const {return std::string::empty();}
 	virtual size_t size() const {return std::string::size();}
 	virtual const char* data() const {return std::string::data();}
@@ -70,11 +74,9 @@ public:
 	explicit basic_buffer(size_t len) {do_detach(); resize(len);}
 	basic_buffer(int len) {do_detach(); if (len > 0) resize((size_t) len);}
 	basic_buffer(size_t count, char c) {do_detach(); append(count, c);}
-	basic_buffer(char* buff) {do_detach(); operator+=(buff);}
 	basic_buffer(const char* buff) {do_detach(); operator+=(buff);}
 	basic_buffer(const char* buff, size_t len) {do_detach(); append(buff, len);}
 	template<size_t size> basic_buffer(char(&buff)[size], size_t len) {do_detach(); append(buff, len);}
-	template<size_t size> basic_buffer(const char(&buff)[size], size_t len) {do_detach(); append(buff, len);}
 	basic_buffer(const basic_buffer& other) {do_detach(); append(other);}
 	template<typename Buff> basic_buffer(const Buff& other) {do_detach(); append(other);}
 	template<typename Buff> basic_buffer(const Buff& other, size_t pos) {do_detach(); if (pos < other.size()) append(boost::next(other.data(), pos), other.size() - pos);}
@@ -86,13 +88,11 @@ public:
 	}
 
 	inline basic_buffer& operator=(char c) {resize(0); return operator+=(c);}
-	inline basic_buffer& operator=(char* buff) {resize(0); return operator+=(buff);}
 	inline basic_buffer& operator=(const char* buff) {resize(0); return operator+=(buff);}
 	inline basic_buffer& operator=(const basic_buffer& other) {resize(0); return operator+=(other);}
 	template<typename Buff> inline basic_buffer& operator=(const Buff& other) {resize(0); return operator+=(other);}
 
 	inline basic_buffer& operator+=(char c) {return append(c);}
-	inline basic_buffer& operator+=(char* buff) {return append(buff);}
 	inline basic_buffer& operator+=(const char* buff) {return append(buff);}
 	template<typename Buff> inline basic_buffer& operator+=(const Buff& other) {return append(other);}
 
@@ -113,7 +113,6 @@ public:
 
 		return *this;
 	}
-	basic_buffer& append(char* buff) {return append((const char*) buff);}
 	basic_buffer& append(const char* buff) {return append(buff, strlen(buff));}
 	basic_buffer& append(const char* _buff, size_t _len)
 	{
@@ -132,7 +131,6 @@ public:
 		return *this;
 	}
 	template<size_t size> basic_buffer& append(char(&buff)[size], size_t len) {return append((const char*) buff, std::min(size, len));}
-	template<size_t size> basic_buffer& append(const char(&buff)[size], size_t len) {return append((const char*) buff, std::min(size, len));}
 	template<typename Buff> basic_buffer& append(const Buff& other) {return append(other.data(), other.size());}
 
 	//nonstandard function append2 -- delete the last character if it's '\0' before appending another string.

@@ -62,9 +62,9 @@ public:
 	//if the connection is broken unexpectedly, generic_client_socket will try to reconnect to the server automatically (if need_reconnect is true).
 	void disconnect(bool reconnect = false) {force_shutdown(reconnect);}
 	void force_shutdown(bool reconnect = false)
-		{need_reconnect = reconnect; ST_THIS dispatch_in_io_strand(boost::bind(&generic_client_socket::do_force_shutdown, this, reconnect));}
+		{need_reconnect = reconnect; ST_THIS defer_in_io_strand(boost::bind(&generic_client_socket::do_force_shutdown, this, reconnect));}
 	void graceful_shutdown(bool reconnect = false)
-		{need_reconnect = reconnect; ST_THIS dispatch_in_io_strand(boost::bind(&generic_client_socket::do_graceful_shutdown, this, reconnect));}
+		{need_reconnect = reconnect; ST_THIS defer_in_io_strand(boost::bind(&generic_client_socket::do_graceful_shutdown, this, reconnect));}
 
 protected:
 	Matrix* get_matrix() {return matrix;}

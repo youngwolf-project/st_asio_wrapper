@@ -43,7 +43,7 @@ void file_socket::on_msg_send(in_msg_type& msg)
 			trans_end(false);
 		}
 		else
-			direct_send_msg(msg, true);
+			direct_send_msg(as_tvalue(msg), true);
 	}
 }
 #endif
@@ -138,7 +138,7 @@ void file_socket::handle_msg(out_msg_ctype& msg)
 				if (buffer->is_good())
 				{
 					in_msg_type msg(buffer);
-					direct_send_msg(msg, true);
+					direct_send_msg(as_tvalue(msg), true);
 				}
 				else
 				{
@@ -174,7 +174,7 @@ void file_socket::handle_msg(out_msg_ctype& msg)
 			}
 			order += file_name;
 
-			send_msg(order, true);
+			send_msg(as_tvalue(order), true);
 		}
 		break;
 	case 11:

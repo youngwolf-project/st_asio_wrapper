@@ -71,15 +71,16 @@ public:
 	void disconnect(bool reconnect = false) {force_shutdown(reconnect);}
 	void force_shutdown(bool reconnect = false)
 	{
-		ST_THIS set_reconnect(reconnect);
-		ST_THIS dispatch_in_io_strand(boost::lambda::if_then_else(boost::lambda::bind(&client_socket_base::is_ready, this),
-			boost::lambda::bind(&client_socket_base::shutdown_ssl, this), boost::lambda::bind(&super::force_shutdown, this, reconnect)));
+		ST_THIS defer_in_io_strand(boost::lambda::if_then_else(
+			!boost::lambda::bind(&client_socket_base::is_ready, this), boost::lambda::bind(&super::force_shutdown, this, reconnect),
+			(boost::lambda::bind(&client_socket_base::set_reconnect, this, reconnect), boost::lambda::bind(&client_socket_base::shutdown_ssl, this))));
 	}
 	void graceful_shutdown(bool reconnect = false) {force_shutdown(reconnect);}
 
 protected:
 	virtual void on_unpack_error()
 		{unified_out::info_out(ST_ASIO_LLF " can not unpack msg.", ST_THIS id()); ST_THIS unpacker()->dump_left_data(); force_shutdown(ST_THIS is_reconnect());}
+
 	virtual void on_close()
 	{
 		ST_THIS reset_next_layer(ST_THIS get_context());
@@ -144,7 +145,7 @@ public:
 	void disconnect() {force_shutdown();}
 	void force_shutdown()
 	{
-		ST_THIS dispatch_in_io_strand(boost::lambda::if_then_else(boost::lambda::bind(&server_socket_base::is_ready, this),
+		ST_THIS defer_in_io_strand(boost::lambda::if_then_else(boost::lambda::bind(&server_socket_base::is_ready, this),
 			boost::lambda::bind(&server_socket_base::shutdown_ssl, this), boost::lambda::bind(&super::force_shutdown, this)));
 	}
 	void graceful_shutdown() {force_shutdown();}
@@ -158,7 +159,8 @@ protected:
 		return true;
 	}
 
-	virtual void on_unpack_error() {unified_out::info_out(ST_ASIO_LLF " can not unpack msg.", ST_THIS id()); ST_THIS unpacker()->dump_left_data(); force_shutdown();}
+	virtual void on_unpack_error()
+		{unified_out::info_out(ST_ASIO_LLF " can not unpack msg.", ST_THIS id()); ST_THIS unpacker()->dump_left_data(); force_shutdown();}
 
 private:
 	void handle_handshake(const boost::system::error_code& ec)
@@ -170,7 +172,8 @@ private:
 	using super::shutdown_ssl;
 };
 
-template<typename Socket, typename Pool = object_pool<Socket>, typename Server = tcp::i_server> class server_base : public tcp::server_base<Socket, Pool, Server>
+template<typename Socket, typename Pool = object_pool<Socket>, typename Server = tcp::i_server>
+class server_base : public tcp::server_base<Socket, Pool, Server>
 {
 public:
 	server_base(service_pump& service_pump_, const boost::asio::ssl::context::method& m) : tcp::server_base<Socket, Pool, Server>(service_pump_, m) {}
@@ -189,7 +192,8 @@ protected:
 private:
 	boost::shared_ptr<boost::asio::ssl::context> ctx_holder;
 };
-template<typename Socket, typename Pool = object_pool<Socket>, typename Matrix = i_matrix> class multi_client_base : public tcp::multi_client_base<Socket, Pool, Matrix>
+template<typename Socket, typename Pool = object_pool<Socket>, typename Matrix = i_matrix>
+class multi_client_base : public tcp::multi_client_base<Socket, Pool, Matrix>
 {
 public:
 	multi_client_base(service_pump& service_pump_, const boost::asio::ssl::context::method& m) : tcp::multi_client_base<Socket, Pool, Matrix>(service_pump_, m) {}

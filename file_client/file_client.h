@@ -58,7 +58,7 @@ public:
 		order += file_name;
 
 		state = TRANS_PREPARE;
-		send_msg(order, true);
+		send_msg(as_tvalue(order), true);
 
 		return true;
 	}
@@ -77,7 +77,7 @@ public:
 			order += file_name;
 
 			state = TRANS_PREPARE;
-			send_msg(order, true);
+			send_msg(as_tvalue(order), true);
 		}
 
 		return true;
@@ -114,7 +114,7 @@ public:
 				order += file_name;
 
 				state = TRANS_PREPARE;
-				send_msg(order, true);
+				send_msg(as_tvalue(order), true);
 				return true;
 			}
 		}
@@ -131,7 +131,7 @@ public:
 		{
 			std::string order("\2", ORDER_LEN);
 			order += str;
-			send_msg(order, true);
+			send_msg(as_tvalue(order), true);
 		}
 	}
 
@@ -193,7 +193,7 @@ protected:
 				trans_end(false);
 			}
 			else
-				direct_send_msg(msg, true);
+				direct_send_msg(as_tvalue(msg), true);
 		}
 	}
 #endif
@@ -333,7 +333,7 @@ private:
 					if (buffer->is_good())
 					{
 						in_msg_type msg(buffer);
-						direct_send_msg(msg, true);
+						direct_send_msg(as_tvalue(msg), true);
 					}
 					else
 					{

@@ -47,7 +47,7 @@ public:
 	{
 		in_msg_type msg(peer_addr);
 		ST_THIS packer()->pack_heartbeat(msg);
-		do_direct_send_msg(msg);
+		do_direct_send_msg(as_tvalue(msg));
 	}
 
 	//reset all, be ensure that there's no any operations performed on this socket when invoke it
@@ -74,7 +74,7 @@ public:
 	const typename Family::endpoint& get_peer_addr() const {return peer_addr;}
 
 	void disconnect() {force_shutdown();}
-	void force_shutdown() {show_info("link:", "been shutting down."); ST_THIS dispatch_in_io_strand(boost::bind(&generic_socket::close, this, true));}
+	void force_shutdown() {show_info("link:", "been shutting down."); ST_THIS defer_in_io_strand(boost::bind(&generic_socket::close, this, true));}
 	void graceful_shutdown() {force_shutdown();}
 
 	static std::string endpoint_to_string(const boost::asio::ip::udp::endpoint& ep) {return ep.address().to_string() + ':' + boost::to_string(ep.port());}
@@ -251,8 +251,10 @@ private:
 	using super::handle_error;
 	using super::handle_msg;
 	using super::do_direct_send_msg;
+	using super::do_direct_send_msgs;
 #ifdef ST_ASIO_SYNC_SEND
 	using super::do_direct_sync_send_msg;
+	using super::do_direct_sync_send_msgs;
 #endif
 
 	//call following two functions (via timer object's add_io_context_refs, sub_io_context_refs or clear_io_context_refs) in:

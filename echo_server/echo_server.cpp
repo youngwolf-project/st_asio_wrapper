@@ -122,7 +122,7 @@ protected:
 		//2. if we use true can_overflow to call send_msg, then buffer usage will be out of control, we should not take this risk.
 
 		//following statement can avoid one memory replication if the type of out_msg_type and in_msg_type are identical.
-		for (BOOST_AUTO(iter, msg_can.begin()); iter != msg_can.end(); ++iter) send_msg(*iter, true);
+		for (BOOST_AUTO(iter, msg_can.begin()); iter != msg_can.end(); ++iter) send_msg(as_tvalue(*iter), true);
 		msg_can.clear();
 
 		return 1;
@@ -144,14 +144,14 @@ protected:
 		msg_can.move_items_out(tmp_can, 10); //don't be too greedy, here is in a service thread, we should not block this thread for a long time
 
 		//following statement can avoid one memory replication if the type of out_msg_type and in_msg_type are identical.
-		for (BOOST_AUTO(iter, tmp_can.begin()); iter != tmp_can.end(); ++iter) send_msg(*iter, true);
+		for (BOOST_AUTO(iter, tmp_can.begin()); iter != tmp_can.end(); ++iter) send_msg(as_tvalue(*iter), true);
 		return tmp_can.size();
 		//if we indeed handled some messages, do return the actual number of handled messages (or a positive number), else, return 0
 		//if we handled nothing, but want to re-dispatch messages immediately, return 1
 	}
 #else
 	//following statement can avoid one memory replication if the type of out_msg_type and in_msg_type are identical.
-	virtual bool on_msg_handle(out_msg_type& msg) {return send_msg(msg);}
+	virtual bool on_msg_handle(out_msg_type& msg) {return send_msg(as_tvalue(msg));}
 #endif
 	//msg handling end
 };
@@ -182,9 +182,6 @@ protected:
 	virtual void on_connect() {start_heartbeat(5);}
 };
 #endif
-
-int get_async_accept_num(server_base<normal_socket>*) {return 1;}
-bool on_accept_handler(server_base<normal_socket>* server, server_base<normal_socket>::object_ctype&) {server->stop_listen(); return true;}
 
 typedef server_socket_base<packer<>, unpacker<> > short_socket;
 class short_connection : public callbacks::s_socket<short_socket>
@@ -293,8 +290,8 @@ int main(int argc, const char* argv[])
 	//the reason is these packer and unpacker need additional initializations that normal_socket not implemented, see echo_socket's constructor for more details.
 	single_service_pump<callbacks::server<server_base<normal_socket> > > normal_server_;
 	//following statements demonstrate how to accept just one client at server endpoint
-	normal_server_.register_async_accept_num(boost::bind(&get_async_accept_num, boost::placeholders::_1));
-	normal_server_.register_on_accept(boost::bind(&on_accept_handler, boost::placeholders::_1, boost::placeholders::_2));
+	normal_server_.register_async_accept_num(boost::lambda::constant(1));
+	normal_server_.register_on_accept((boost::lambda::bind(&server_base<normal_socket>::stop_listen, boost::lambda::_1), true), false);
 
 	//demonstrate how to use single_service_pump
 	single_service_pump<server_base<short_connection> > short_server;

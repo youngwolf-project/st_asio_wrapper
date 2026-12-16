@@ -89,10 +89,10 @@ public:
 		total_size = size_in_byte;
 	}
 
-	//for reference lvalues, after this call, they become empty, please note.
-	template<typename T> bool enqueue(T& item) {typename Lockable::lock_guard lock(*this); return enqueue_(item);}
-	template<typename T> bool enqueue_front(T& item) {typename Lockable::lock_guard lock(*this); return enqueue_front_(item);}
+	//for tvalues, after this call, they become empty, please note.
+	template<typename T> bool enqueue(const T& item) {typename Lockable::lock_guard lock(*this); return enqueue_(item);}
 	void move_items_in(Container& src, size_t size_in_byte = 0) {typename Lockable::lock_guard lock(*this); move_items_in_(src, size_in_byte);}
+	template<typename T> bool enqueue_front(const T& item) {typename Lockable::lock_guard lock(*this); return enqueue_front_(item);}
 	void move_items_in_front(Container& src, size_t size_in_byte = 0) {typename Lockable::lock_guard lock(*this); move_items_in_front_(src, size_in_byte);}
 	bool try_dequeue(reference item) {typename Lockable::lock_guard lock(*this); return try_dequeue_(item);}
 	void move_items_out(Container& dest, size_t max_item_num = -1) {typename Lockable::lock_guard lock(*this); move_items_out_(dest, max_item_num);}
@@ -106,24 +106,8 @@ public:
 	{
 		try
 		{
-			ST_THIS emplace_back(item);
-			total_size += item.size();
-		}
-		catch (const std::exception& e)
-		{
-			unified_out::error_out("cannot hold more objects (%s)", e.what());
-			return false;
-		}
-
-		return true;
-	}
-
-	template<typename T> bool enqueue_(T& item) //after this, item becomes empty, please note.
-	{
-		try
-		{
 			size_t size = item.size();
-			ST_THIS emplace_back().swap(item); //with c++0x, this can be emplace_back(item)
+			ST_THIS emplace_back(item);
 			total_size += size;
 		}
 		catch (const std::exception& e)
@@ -150,24 +134,8 @@ public:
 	{
 		try
 		{
-			ST_THIS emplace_front(item);
-			total_size += item.size();
-		}
-		catch (const std::exception& e)
-		{
-			unified_out::error_out("cannot hold more objects (%s)", e.what());
-			return false;
-		}
-
-		return true;
-	}
-
-	template<typename T> bool enqueue_front_(T& item) //after this, item becomes empty, please note.
-	{
-		try
-		{
 			size_t size = item.size();
-			ST_THIS emplace_front().swap(item); //with c++0x, this can be emplace_back(item)
+			ST_THIS emplace_front(item);
 			total_size += size;
 		}
 		catch (const std::exception& e)

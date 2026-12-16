@@ -14,7 +14,6 @@
 #define ST_ASIO_BASE_H_
 
 #include <stdio.h>
-#include <stdarg.h>
 
 #include <vector>
 #include <string>
@@ -31,7 +30,6 @@
 #else
 #include <boost/bind.hpp>
 #endif
-#include <boost/static_assert.hpp>
 #include <boost/typeof/typeof.hpp>
 #include <boost/container/list.hpp>
 #include <boost/lambda/lambda.hpp>
@@ -41,6 +39,7 @@
 #include <boost/atomic.hpp>
 #endif
 
+#include "log.h"
 #include "tracked_executor.h"
 
 namespace st_asio_wrapper
@@ -155,6 +154,25 @@ public:
 	virtual const char* data() const = 0;
 };
 
+template<typename T> struct tvalue
+{
+	T& v;
+	explicit tvalue(T& v_) : v(v_) {}
+
+	bool empty() const {return v.empty();}
+	size_t size() const {return v.size();}
+	const char* data() const {return v.data();}
+
+private:
+	tvalue& operator=(const tvalue&);
+};
+
+#define IS_CONST(T) boost::is_const<T>::value
+#define DECAY(T) typename boost::decay<T>::type
+template<typename T> typename boost::enable_if_c<!IS_CONST(T), tvalue<T> >::type as_tvalue(T& v) {return tvalue<T>(v);}
+template<typename T, typename Type> struct is_tvalue : boost::false_type {};
+template<typename T, typename Type> struct is_tvalue<tvalue<T>, Type> : boost::is_base_of<Type, DECAY(T)> {};
+
 //convert '->' operation to '.' operation
 //user needs to allocate object, and object_buffer will free it
 //A can be boost::scoped_ptr or boost::shared_ptr
@@ -167,11 +185,13 @@ public:
 
 	object_buffer() {}
 	object_buffer(T* _buffer) : buffer(_buffer) {}
+	object_buffer(buffer_ctype& _buffer) : buffer(_buffer) {}
+	object_buffer(const tvalue<buffer_type>& _buffer) {boost::swap(buffer, _buffer.v);}
 
 	buffer_ctype& raw_buffer() const {return buffer;}
 	void raw_buffer(T* _buffer) {buffer.reset(_buffer);}
 	void raw_buffer(buffer_ctype& _buffer) {buffer = _buffer;}
-	void raw_buffer(buffer_type& _buffer) {clear(); boost::swap(buffer, _buffer);}
+	void raw_buffer(const tvalue<buffer_type>& _buffer) {clear(); boost::swap(buffer, _buffer.v);}
 
 	//the following five functions are needed by st_asio_wrapper
 	bool empty() const {return !buffer || buffer->empty();}
@@ -186,17 +206,32 @@ protected:
 
 template<typename T> class unique_buffer : public object_buffer<boost::scoped_ptr, T>
 {
+private:
+	typedef object_buffer<boost::scoped_ptr, T> super;
+
 public:
 	unique_buffer() {}
-	unique_buffer(T* _buffer) : object_buffer<boost::scoped_ptr, T>(_buffer) {}
+	unique_buffer(T* buffer) : super(buffer) {}
+	unique_buffer(const tvalue<typename super::buffer_type>& buffer) : super(buffer) {}
+#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
+	unique_buffer(const char* data, size_t size) {assert(false);}
+#endif
 };
 
 //unlike unique_buffer, shared_buffer is copyable (seemingly), but unique_buffer is a bit more efficient.
 template<typename T> class shared_buffer : public object_buffer<boost::shared_ptr, T>
 {
+private:
+	typedef object_buffer<boost::shared_ptr, T> super;
+
 public:
 	shared_buffer() {}
-	shared_buffer(T* _buffer) : object_buffer<boost::shared_ptr, T>(_buffer) {}
+	shared_buffer(T* buffer) : super(buffer) {}
+	shared_buffer(typename super::buffer_ctype& buffer) : super(buffer) {}
+	shared_buffer(const tvalue<typename super::buffer_type>& buffer) : super(buffer) {}
+#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
+	shared_buffer(const char* data, size_t size) {assert(false);}
+#endif
 };
 
 //st_asio_wrapper requires that container must take one and only one template argument
@@ -217,6 +252,20 @@ public:
 #endif
 };
 
+#define IS_CLASS(T) boost::is_class<DECAY(T)>::value
+#define IS_BASE_OF(Type, T) boost::is_base_of<Type, DECAY(T)>::value
+#define HAS_VALUE_TYPE(T) boost::is_same<DECAY(T)::value_type, DECAY(T)::value_type>::value
+#define ENABLE_IF_IS(T, Type, Re) typename boost::enable_if_c<IS_BASE_OF(Type, T), Re>::type
+#define ENABLE_IF_IS_NOT(T, Type, Re) typename boost::enable_if_c<IS_CLASS(T) && !IS_BASE_OF(Type, T), Re>::type
+#define ENABLE_IF_HAS_VALUE_TYPE(T, Re) typename boost::enable_if_c<HAS_VALUE_TYPE(T), Re>::type
+
+#define IS_BASE_OF_WITH_TVALUE(Type, T) (IS_BASE_OF(Type, T) || is_tvalue<DECAY(T), Type>::value)
+#define ENABLE_IF_IS_WITH_TVALUE(T, Type, Re) typename boost::enable_if_c<IS_BASE_OF_WITH_TVALUE(Type, T), Re>::type
+#define ENABLE_IF_IS_NOT_WITH_TVALUE(T, Type, Re) typename boost::enable_if_c<IS_CLASS(T) && !IS_BASE_OF_WITH_TVALUE(Type, T), Re>::type
+
+#define ENABLE_IF_IS_CLASS(T, Re) typename boost::enable_if_c<IS_CLASS(T), Re>::type
+#define ENABLE_IF_IS_CLASS_2(T, U, Re) typename boost::enable_if_c<IS_CLASS(T) && IS_CLASS(U), Re>::type
+
 //packer concept
 template<typename MsgType>
 class i_packer
@@ -232,10 +281,7 @@ protected:
 public:
 	virtual void reset() {}
 	virtual bool pack_msg(msg_type& msg, const char* const pstr[], const size_t len[], size_t num, bool native = false) = 0;
-	//no native parameter anymore, which means it's always false, if true, you should call direct_(sync_)send_msg instead
-	virtual bool pack_msg(msg_type& msg, container_type& msg_can) {return false;}
-	virtual bool pack_msg(msg_type& msg1, msg_type& msg2, container_type& msg_can) {return false;}
-	virtual bool pack_msg(container_type& in, container_type& out) {return false;}
+	virtual bool pack_msg(container_type& in_out, bool native = false) {return false;}
 	virtual bool pack_heartbeat(msg_type& msg) {return false;}
 
 	//this default implementation is meaningless, just satisfy compilers
@@ -243,10 +289,36 @@ public:
 	virtual const char* raw_data(msg_ctype& msg) const {return msg.data();}
 	virtual size_t raw_data_len(msg_ctype& msg) const {return msg.size();}
 
-	bool pack_msg(msg_type& msg, const char* pstr, size_t len, bool native = false) {return pack_msg(msg, &pstr, &len, 1, native);}
-	bool pack_msg(msg_type& msg, const std::string& str, bool native = false) {return pack_msg(msg, str.data(), str.size(), native);}
-	bool pack_msg(msg_ctype& msg, container_type& msg_can) {msg_type stub(msg); return pack_msg(stub, msg_can);}
-	bool pack_msg(msg_ctype& msg1, msg_ctype& msg2, container_type& msg_can) {msg_type stub1(msg1), stub2(msg2); return pack_msg(stub1, stub2, msg_can);}
+	inline bool pack_msg(msg_type& msg, const char* pstr, size_t len, bool native = false) {return pack_msg(msg, &pstr, &len, 1, native);}
+	template<typename T> ENABLE_IF_IS(T, msg_type, bool) pack_msg(msg_type& msg, const T& other, bool native = false)
+	{
+		if (native)
+			unified_out::warning_out("for native message, you don't need to pack it again!");
+		return pack_msg(msg, other.data(), other.size(), native);
+	}
+	template<typename T> ENABLE_IF_IS_NOT(T, msg_type, bool) pack_msg(msg_type& msg, const T& other, bool native = false)
+		{return pack_msg(msg, other.data(), other.size(), native);}
+	template<typename T> ENABLE_IF_IS(T, msg_type, bool) pack_msg(const T& msg, container_type& in_out, bool native = false)
+		{in_out.emplace_back(msg); return pack_msg(in_out, native);}
+	template<typename T> ENABLE_IF_IS_NOT(T, msg_type, bool) pack_msg(const T& msg, container_type& in_out, bool native = false)
+		{msg_type xvalue; pack_msg(xvalue, msg, true); return pack_msg(as_tvalue(xvalue), in_out, native);}
+	template<typename T, typename U> ENABLE_IF_IS(T, msg_type, bool) pack_msg(const T& msg1, const U& msg2, container_type& in_out, bool native = false)
+		{in_out.emplace_back(msg1); return pack_msg(msg2, in_out, native);}
+	template<typename T, typename U> ENABLE_IF_IS_NOT(T, msg_type, bool) pack_msg(const T& msg1, const U& msg2, container_type& in_out, bool native = false)
+		{msg_type xvalue; pack_msg(xvalue, msg1, true); return pack_msg(as_tvalue(xvalue), msg2, in_out, native);}
+
+	template<typename T> ENABLE_IF_IS(T, msg_type, bool) pack_msg(msg_type& msg, const tvalue<T>& other, bool native = false)
+		{return native ? (msg.swap(other.v), !msg.empty()) : pack_msg(msg, other.v, native);}
+	template<typename T> ENABLE_IF_IS_NOT(T, msg_type, bool) pack_msg(msg_type& msg, const tvalue<T>& other, bool native = false)
+		{return pack_msg(msg, other.v, native);}
+	template<typename T> ENABLE_IF_IS(T, msg_type, bool) pack_msg(const tvalue<T>& msg, container_type& in_out, bool native = false)
+		{in_out.emplace_back().swap(msg.v); return pack_msg(in_out, native);}
+	template<typename T> ENABLE_IF_IS_NOT(T, msg_type, bool) pack_msg(const tvalue<T>& msg, container_type& in_out, bool native = false)
+		{return pack_msg(msg.v, in_out, native);}
+	template<typename T, typename U> ENABLE_IF_IS(T, msg_type, bool) pack_msg(const tvalue<T>& msg1, const U& msg2, container_type& in_out, bool native = false)
+		{in_out.emplace_back().swap(msg1.v); return pack_msg(msg2, in_out, native);}
+	template<typename T, typename U> ENABLE_IF_IS_NOT(T, msg_type, bool) pack_msg(const tvalue<T>& msg1, const U& msg2, container_type& in_out, bool native = false)
+		{return pack_msg(msg1.v, msg2, in_out, native);}
 };
 //packer concept
 
@@ -323,14 +395,12 @@ namespace udp
 		udp_msg() {}
 		udp_msg(const typename Family::endpoint& _peer_addr) : peer_addr(_peer_addr) {}
 		udp_msg(const typename Family::endpoint& _peer_addr, const MsgType& msg) : MsgType(msg), peer_addr(_peer_addr) {}
-		udp_msg(const typename Family::endpoint& _peer_addr, MsgType& msg) : peer_addr(_peer_addr) {MsgType::swap(msg);} //after this call, msg becomes empty, please note.
+		udp_msg(const typename Family::endpoint& _peer_addr, const tvalue<MsgType>& msg) : peer_addr(_peer_addr) {swap(msg.v);}
+		udp_msg(const tvalue<udp_msg>& other) {swap(other.v);}
 
 		using MsgType::operator=;
 		using MsgType::swap;
 		void swap(udp_msg& other) {MsgType::swap(other); std::swap(peer_addr, other.peer_addr);}
-
-		udp_msg(const udp_msg& other) : MsgType(other), peer_addr(other.peer_addr) {}
-		udp_msg(udp_msg& other) {swap(other);} //after this call, other becomes empty, please note.
 	};
 } //namespace
 //unpacker concept
@@ -502,8 +572,8 @@ struct statistic
 	}
 
 	//send relevant statistic
-	boost::uint_fast64_t send_msg_sum; //not counted msgs in sending buffer
-	boost::uint_fast64_t send_byte_sum; //include data added by packer, not counted msgs in sending buffer
+	boost::uint_fast64_t send_msg_sum; //msgs in sending buffer are not counted
+	boost::uint_fast64_t send_byte_sum; //include data added by packer, msgs in sending buffer are not counted
 	stat_duration send_delay_sum; //from send_(native_)msg (exclude msg packing) to boost::asio::async_write
 	stat_duration send_time_sum; //from boost::asio::async_write to send_handler
 	//above two items indicate your network's speed or load
@@ -540,35 +610,31 @@ private:
 
 enum sync_call_result {SUCCESS, NOT_APPLICABLE, DUPLICATE, TIMEOUT};
 
-#ifdef _MSC_VER
-#pragma warning(push)
-#pragma warning(disable:4521)
-#pragma warning(disable:4522)
-#endif
 template<typename T> struct obj_with_begin_time : public T
 {
 	obj_with_begin_time() {}
 	obj_with_begin_time(const T& obj) : T(obj) {restart();}
-	obj_with_begin_time(T& obj) {T::swap(obj); restart();} //after this call, obj becomes empty, please note.
+	obj_with_begin_time(const tvalue<T>& obj) {swap(obj.v);}
+	obj_with_begin_time(const char* data, size_t size) : T(data, size) {restart();}
 	obj_with_begin_time& operator=(const T& obj) {T::operator=(obj); restart(); return *this;}
-	obj_with_begin_time& operator=(T& obj) {T::clear(); T::swap(obj); restart(); return *this;} //after this call, obj becomes empty, please note.
+	obj_with_begin_time& operator=(const tvalue<T>& obj) {T::clear(); swap(obj.v); return *this;}
 	obj_with_begin_time(const obj_with_begin_time& other) : T(other), begin_time(other.begin_time) {}
-	obj_with_begin_time(obj_with_begin_time& other) {swap(other);} //after this call, other becomes empty, please note.
+	obj_with_begin_time(const tvalue<obj_with_begin_time>& other) {swap(other.v);}
 	obj_with_begin_time& operator=(const obj_with_begin_time& other) {T::operator=(other); begin_time = other.begin_time; return *this;}
-	obj_with_begin_time& operator=(obj_with_begin_time& other) {clear(); swap(other);} //after this call, other becomes empty, please note.
+	obj_with_begin_time& operator=(const tvalue<obj_with_begin_time>& other) {clear(); swap(other.v);}
 
 	void restart() {restart(statistic::now());}
 	void restart(const typename statistic::stat_time& begin_time_) {begin_time = begin_time_;}
 	void swap(T& obj) {T::swap(obj); restart();}
+#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
+	template<typename Any> void swap(const Any& obj) {assert(false);}
+#endif
 	void swap(obj_with_begin_time& other) {T::swap(other); std::swap(begin_time, other.begin_time);}
 
 	void clear() {T::clear(); begin_time = typename statistic::stat_time();}
 
 	typename statistic::stat_time begin_time;
 };
-#ifdef _MSC_VER
-#pragma warning(pop)
-#endif
 
 #ifdef ST_ASIO_SYNC_RECV
 #ifdef BOOST_THREAD_USES_CHRONO
@@ -584,11 +650,6 @@ public:
 #endif
 
 #ifdef ST_ASIO_SYNC_SEND
-#ifdef _MSC_VER
-#pragma warning(push)
-#pragma warning(disable:4521)
-#pragma warning(disable:4522)
-#endif
 template<typename T> struct obj_with_begin_time_promise : public obj_with_begin_time<T>
 {
 #ifndef BOOST_THREAD_FUTURE
@@ -597,26 +658,27 @@ template<typename T> struct obj_with_begin_time_promise : public obj_with_begin_
 	typedef boost::BOOST_THREAD_FUTURE<sync_call_result> future;
 	typedef obj_with_begin_time<T> super;
 
-	//for reference lvalues, they become empty after used here, see obj_with_begin_time for more details.
-	obj_with_begin_time_promise(bool need_promise = false) {check_and_create_promise(need_promise);}
-	obj_with_begin_time_promise(const T& obj, bool need_promise = false) : super(obj) {check_and_create_promise(need_promise);}
-	obj_with_begin_time_promise(T& obj, bool need_promise = false) : super(obj) {check_and_create_promise(need_promise);}
+	//for tvalues, they become empty after used here, see obj_with_begin_time for more details.
+	obj_with_begin_time_promise(bool promise = false) {check_and_create_promise(promise);}
+	obj_with_begin_time_promise(const T& obj, bool promise = false) : super(obj) {check_and_create_promise(promise);}
+	obj_with_begin_time_promise(const tvalue<T>& obj, bool promise = false) {swap(obj.v, promise);}
 	obj_with_begin_time_promise(const obj_with_begin_time_promise& other) : super(other), p(other.p) {}
-	obj_with_begin_time_promise(obj_with_begin_time_promise& other) : super(other) {p.swap(other.p);}
+	obj_with_begin_time_promise(const tvalue<obj_with_begin_time_promise>& other) {swap(other.v);}
+	obj_with_begin_time_promise(const char* data, size_t size, bool promise = false) : super(data, size) {check_and_create_promise(promise);}
 	obj_with_begin_time_promise& operator=(const obj_with_begin_time_promise& other) {super::operator=(other); p = other.p; return *this;}
-	obj_with_begin_time_promise& operator=(obj_with_begin_time_promise& other) {clear(); swap(other); return *this;}
+	obj_with_begin_time_promise& operator=(const tvalue<obj_with_begin_time_promise>& other) {clear(); swap(other.v); return *this;}
 
-	void swap(T& obj, bool need_promise = false) {super::swap(obj); check_and_create_promise(need_promise);}
+	void swap(T& obj, bool promise = false) {super::swap(obj); check_and_create_promise(promise);}
+#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
+	template<typename Any> void swap(const Any& obj, bool promise = false) {assert(false);}
+#endif
 	void swap(obj_with_begin_time_promise& other) {super::swap(other); p.swap(other.p);}
 
 	void clear() {super::clear(); p.reset();}
-	void check_and_create_promise(bool need_promise) {if (!need_promise) p.reset(); else if (!p) p = boost::make_shared<boost::promise<sync_call_result> >();}
+	void check_and_create_promise(bool promise) {if (!promise) p.reset(); else if (!p) p = boost::make_shared<boost::promise<sync_call_result> >();}
 
 	boost::shared_ptr<boost::promise<sync_call_result> > p;
 };
-#ifdef _MSC_VER
-#pragma warning(pop)
-#endif
 #endif
 
 //free functions, used to do something to any container(except map and multimap) optionally with any mutex
@@ -684,6 +746,7 @@ template<typename _Predicate> void NAME(const _Predicate& __pred) const {for (BO
 
 //used by both TCP and UDP
 #define SAFE_SEND_MSG_CHECK(F_VALUE) \
+while (!can_overflow && !ST_THIS shrink_send_buffer()) \
 { \
 	if (!is_ready()) return F_VALUE; \
 	boost::this_thread::sleep_for(boost::chrono::milliseconds(50)); \
@@ -701,76 +764,40 @@ template<typename _Predicate> void NAME(const _Predicate& __pred) const {for (BO
 //TCP msg sending interface
 #define TCP_SEND_MSG_CALL_SWITCH(FUNNAME, TYPE) \
 TYPE FUNNAME(const char* pstr, size_t len, bool can_overflow = false, bool prior = false) {return FUNNAME(&pstr, &len, 1, can_overflow, prior);} \
-TYPE FUNNAME(char* pstr, size_t len, bool can_overflow = false, bool prior = false) {return FUNNAME(&pstr, &len, 1, can_overflow, prior);} \
-template<typename Buffer> \
-TYPE FUNNAME(const Buffer& buffer, bool can_overflow = false, bool prior = false) {return FUNNAME(buffer.data(), buffer.size(), can_overflow, prior);}
+template<size_t size> TYPE FUNNAME(char(&buff)[size], size_t len, bool can_overflow = false, bool prior = false) \
+	{return FUNNAME((char*) buff, std::min(size, len), can_overflow, prior);} \
+template<size_t size> TYPE FUNNAME(const char(&buff)[size], bool can_overflow = false, bool prior = false) \
+	{return FUNNAME(buff, size, can_overflow, prior);}
 
 #define TCP_SEND_MSG(FUNNAME, NATIVE) \
-bool FUNNAME(in_msg_type& msg, bool can_overflow = false, bool prior = false) \
+template<typename T> ENABLE_IF_IS_CLASS(T, bool) FUNNAME(const T& msg, bool can_overflow = false, bool prior = false) \
 { \
 	if (!can_overflow && !ST_THIS shrink_send_buffer()) \
 		return false; \
-	else constexpr_if (NATIVE) \
-		return do_direct_send_msg(msg, prior); \
 	typename Packer::container_type msg_can; \
 	auto_duration dur(stat.pack_time_sum); \
-	bool re = ST_THIS packer()->pack_msg(msg, msg_can); \
+	bool re = ST_THIS packer()->pack_msg(msg, msg_can, NATIVE); \
 	dur.end(); \
-	return re && do_direct_send_msg(msg_can, prior); \
+	return re && do_direct_send_msgs(msg_can, prior); \
 } \
-bool FUNNAME(in_msg_ctype& msg, bool can_overflow = false, bool prior = false) \
-{ \
-	if (!can_overflow && !ST_THIS shrink_send_buffer()) \
-		return false; \
-	else constexpr_if (NATIVE) \
-		return do_direct_send_msg(msg, prior); \
-	typename Packer::container_type msg_can; \
-	auto_duration dur(stat.pack_time_sum); \
-	bool re = ST_THIS packer()->pack_msg(msg, msg_can); \
-	dur.end(); \
-	return re && do_direct_send_msg(msg_can, prior); \
-} \
-bool FUNNAME(in_msg_type& msg1, in_msg_type& msg2, bool can_overflow = false, bool prior = false) \
+template<typename T, typename U> ENABLE_IF_IS_CLASS_2(T, U, bool) FUNNAME(const T& msg1, const U& msg2, bool can_overflow = false, bool prior = false) \
 { \
 	if (!can_overflow && !ST_THIS shrink_send_buffer()) \
 		return false; \
 	typename Packer::container_type msg_can; \
-	constexpr_if (NATIVE) \
-	{ \
-		msg_can.emplace_back().swap(msg1); msg_can.emplace_back().swap(msg2); \
-		return do_direct_send_msg(msg_can, prior); \
-	} \
 	auto_duration dur(stat.pack_time_sum); \
-	bool re = ST_THIS packer()->pack_msg(msg1, msg2, msg_can); \
+	bool re = ST_THIS packer()->pack_msg(msg1, msg2, msg_can, NATIVE); \
 	dur.end(); \
-	return re && do_direct_send_msg(msg_can, prior); \
-} \
-bool FUNNAME(in_msg_ctype& msg1, in_msg_ctype& msg2, bool can_overflow = false, bool prior = false) \
-{ \
-	if (!can_overflow && !ST_THIS shrink_send_buffer()) \
-		return false; \
-	typename Packer::container_type msg_can; \
-	constexpr_if (NATIVE) \
-	{ \
-		msg_can.emplace_back(msg1); msg_can.emplace_back(msg2); \
-		return do_direct_send_msg(msg_can, prior); \
-	} \
-	auto_duration dur(stat.pack_time_sum); \
-	bool re = ST_THIS packer()->pack_msg(msg1, msg2, msg_can); \
-	dur.end(); \
-	return re && do_direct_send_msg(msg_can, prior); \
+	return re && do_direct_send_msgs(msg_can, prior); \
 } \
 bool FUNNAME(typename Packer::container_type& msg_can, bool can_overflow = false, bool prior = false) \
 { \
 	if (!can_overflow && !ST_THIS shrink_send_buffer()) \
 		return false; \
-	else constexpr_if (NATIVE) \
-		return do_direct_send_msg(msg_can, prior); \
-	typename Packer::container_type out; \
 	auto_duration dur(stat.pack_time_sum); \
-	bool re = ST_THIS packer()->pack_msg(msg_can, out); \
+	bool re = ST_THIS packer()->pack_msg(msg_can, NATIVE); \
 	dur.end(); \
-	return re && do_direct_send_msg(out, prior); \
+	return re && do_direct_send_msgs(msg_can, prior); \
 } \
 bool FUNNAME(const char* const pstr[], const size_t len[], size_t num, bool can_overflow = false, bool prior = false) \
 { \
@@ -780,33 +807,30 @@ bool FUNNAME(const char* const pstr[], const size_t len[], size_t num, bool can_
 	in_msg_type msg; \
 	ST_THIS packer()->pack_msg(msg, pstr, len, num, NATIVE); \
 	dur.end(); \
-	return do_direct_send_msg(msg, prior); \
+	return do_direct_send_msg(as_tvalue(msg), prior); \
 } \
 TCP_SEND_MSG_CALL_SWITCH(FUNNAME, bool)
 
-//guarantee send msg successfully even if can_overflow equal to false, success at here just means putting the msg into tcp::socket_base's send buffer successfully
+//guarantee send msg successfully even if can_overflow equal to false, success at here just means putting the msg into tcp::socket_base's
+// send buffer successfully
 //if can_overflow equal to false and the buffer is not available, will wait until it becomes available
 #define TCP_SAFE_SEND_MSG(FUNNAME, SEND_FUNNAME) \
-bool FUNNAME(in_msg_type& msg, bool can_overflow = false, bool prior = false) \
-	{while (!SEND_FUNNAME(msg, can_overflow, prior)) SAFE_SEND_MSG_CHECK(false) return true;} \
-bool FUNNAME(in_msg_ctype& msg, bool can_overflow = false, bool prior = false) \
-	{while (!SEND_FUNNAME(msg, can_overflow, prior)) SAFE_SEND_MSG_CHECK(false) return true;} \
-bool FUNNAME(in_msg_type& msg1, in_msg_type& msg2, bool can_overflow = false, bool prior = false) \
-	{while (!SEND_FUNNAME(msg1, msg2, can_overflow, prior)) SAFE_SEND_MSG_CHECK(false) return true;} \
-bool FUNNAME(in_msg_ctype& msg1, in_msg_ctype& msg2, bool can_overflow = false, bool prior = false) \
-	{while (!SEND_FUNNAME(msg1, msg2, can_overflow, prior)) SAFE_SEND_MSG_CHECK(false) return true;} \
+template<typename T> ENABLE_IF_IS_CLASS(T, bool) FUNNAME(const T& msg, bool can_overflow = false, bool prior = false) \
+	{SAFE_SEND_MSG_CHECK(false); return SEND_FUNNAME(msg, true, prior);} \
+template<typename T, typename U> ENABLE_IF_IS_CLASS_2(T, U, bool) FUNNAME(const T& msg1, const U& msg2, bool can_overflow = false, bool prior = false) \
+	{SAFE_SEND_MSG_CHECK(false); return SEND_FUNNAME(msg1, msg2, true, prior);} \
 bool FUNNAME(typename Packer::container_type& msg_can, bool can_overflow = false, bool prior = false) \
-	{while (!SEND_FUNNAME(msg_can, can_overflow, prior)) SAFE_SEND_MSG_CHECK(false) return true;} \
+	{SAFE_SEND_MSG_CHECK(false); return SEND_FUNNAME(msg_can, true, prior);} \
 bool FUNNAME(const char* const pstr[], const size_t len[], size_t num, bool can_overflow = false, bool prior = false) \
-	{while (!SEND_FUNNAME(pstr, len, num, can_overflow, prior)) SAFE_SEND_MSG_CHECK(false) return true;} \
+	{SAFE_SEND_MSG_CHECK(false); return SEND_FUNNAME(pstr, len, num, true, prior);} \
 TCP_SEND_MSG_CALL_SWITCH(FUNNAME, bool)
 
 #define TCP_BROADCAST_MSG(FUNNAME, SEND_FUNNAME) \
-void FUNNAME(typename Pool::in_msg_ctype& msg, bool can_overflow = false, bool prior = false) \
-	{ST_THIS do_something_to_all(boost::bind((bool (Socket::*)(typename Pool::in_msg_ctype&, bool, bool)) &Socket::SEND_FUNNAME, \
+template<typename T> ENABLE_IF_IS_CLASS(T, void) FUNNAME(const T& msg, bool can_overflow = false, bool prior = false) \
+	{ST_THIS do_something_to_all(boost::bind((bool (Socket::*)(const T&, bool, bool)) &Socket::SEND_FUNNAME, \
 		boost::placeholders::_1, boost::cref(msg), can_overflow, prior));} \
-void FUNNAME(typename Pool::in_msg_ctype& msg1, typename Pool::in_msg_ctype& msg2, bool can_overflow = false, bool prior = false) \
-	{ST_THIS do_something_to_all(boost::bind((bool (Socket::*)(typename Pool::in_msg_ctype&, typename Pool::in_msg_ctype&, bool, bool)) &Socket::SEND_FUNNAME, \
+template<typename T, typename U> ENABLE_IF_IS_CLASS_2(T, U, void) FUNNAME(const T& msg1, const U& msg2, bool can_overflow = false, bool prior = false) \
+	{ST_THIS do_something_to_all(boost::bind((bool (Socket::*)(const T&, const T&, bool, bool)) &Socket::SEND_FUNNAME, \
 		boost::placeholders::_1, boost::cref(msg1), boost::cref(msg2), can_overflow, prior));} \
 void FUNNAME(const char* const pstr[], const size_t len[], size_t num, bool can_overflow = false, bool prior = false) \
 	{ST_THIS do_something_to_all(boost::bind((bool (Socket::*)(const char* const[], const size_t[], size_t, bool, bool)) &Socket::SEND_FUNNAME, \
@@ -818,80 +842,42 @@ TCP_SEND_MSG_CALL_SWITCH(FUNNAME, void)
 #ifdef ST_ASIO_SYNC_SEND
 ///////////////////////////////////////////////////
 //TCP sync msg sending interface
-#define TCP_SYNC_SEND_MSG_CALL_SWITCH(FUNNAME, TYPE) \
-TYPE FUNNAME(const char* pstr, size_t len, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+#define TCP_SYNC_SEND_MSG_CALL_SWITCH(FUNNAME) \
+sync_call_result FUNNAME(const char* pstr, size_t len, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
 	{return FUNNAME(&pstr, &len, 1, duration, can_overflow, prior);} \
-TYPE FUNNAME(char* pstr, size_t len, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-	{return FUNNAME(&pstr, &len, 1, duration, can_overflow, prior);} \
-template<typename Buffer> TYPE FUNNAME(const Buffer& buffer, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-	{return FUNNAME(buffer.data(), buffer.size(), duration, can_overflow, prior);}
+template<size_t size> sync_call_result FUNNAME(char(&buff)[size], size_t len, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+	{return FUNNAME((char*) buff, std::min(size, len), duration, can_overflow, prior);}
 
 #define TCP_SYNC_SEND_MSG(FUNNAME, NATIVE) \
-sync_call_result FUNNAME(in_msg_type& msg, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+template<typename T> ENABLE_IF_IS_CLASS(T, sync_call_result) FUNNAME(const T& msg, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
 { \
 	if (!can_overflow && !ST_THIS shrink_send_buffer()) \
 		return NOT_APPLICABLE; \
-	else constexpr_if (NATIVE) \
-		return do_direct_sync_send_msg(msg, duration, prior); \
 	typename Packer::container_type msg_can; \
 	auto_duration dur(stat.pack_time_sum); \
-	bool re = ST_THIS packer()->pack_msg(msg, msg_can); \
+	bool re = ST_THIS packer()->pack_msg(msg, msg_can, NATIVE); \
 	dur.end(); \
-	return re ? do_direct_sync_send_msg(msg_can, duration, prior) : NOT_APPLICABLE; \
+	return re ? do_direct_sync_send_msgs(msg_can, duration, prior) : NOT_APPLICABLE; \
 } \
-sync_call_result FUNNAME(in_msg_ctype& msg, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-{ \
-	if (!can_overflow && !ST_THIS shrink_send_buffer()) \
-		return NOT_APPLICABLE; \
-	else constexpr_if (NATIVE) \
-		return do_direct_sync_send_msg(msg, duration, prior); \
-	typename Packer::container_type msg_can; \
-	auto_duration dur(stat.pack_time_sum); \
-	bool re = ST_THIS packer()->pack_msg(msg, msg_can); \
-	dur.end(); \
-	return re ? do_direct_sync_send_msg(msg_can, duration, prior) : NOT_APPLICABLE; \
-} \
-sync_call_result FUNNAME(in_msg_type& msg1, in_msg_type& msg2, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+template<typename T, typename U> ENABLE_IF_IS_CLASS_2(T, U, sync_call_result) \
+FUNNAME(const T& msg1, const U& msg2, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
 { \
 	if (!can_overflow && !ST_THIS shrink_send_buffer()) \
 		return NOT_APPLICABLE; \
 	typename Packer::container_type msg_can; \
-	constexpr_if (NATIVE) \
-	{ \
-		msg_can.emplace_back().swap(msg1); msg_can.emplace_back().swap(msg2); \
-		return do_direct_sync_send_msg(msg_can, duration, prior); \
-	} \
 	auto_duration dur(stat.pack_time_sum); \
-	bool re = ST_THIS packer()->pack_msg(msg1, msg2, msg_can); \
+	bool re = ST_THIS packer()->pack_msg(msg1, msg2, msg_can, NATIVE); \
 	dur.end(); \
-	return re ? do_direct_sync_send_msg(msg_can, duration, prior) : NOT_APPLICABLE; \
-} \
-sync_call_result FUNNAME(in_msg_ctype& msg1, in_msg_ctype& msg2, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-{ \
-	if (!can_overflow && !ST_THIS shrink_send_buffer()) \
-		return NOT_APPLICABLE; \
-	typename Packer::container_type msg_can; \
-	constexpr_if (NATIVE) \
-	{ \
-		msg_can.emplace_back(msg1); msg_can.emplace_back(msg2); \
-		return do_direct_sync_send_msg(msg_can, duration, prior); \
-	} \
-	auto_duration dur(stat.pack_time_sum); \
-	bool re = ST_THIS packer()->pack_msg(msg1, msg2, msg_can); \
-	dur.end(); \
-	return re ? do_direct_sync_send_msg(msg_can, duration, prior) : NOT_APPLICABLE; \
+	return re ? do_direct_sync_send_msgs(msg_can, duration, prior) : NOT_APPLICABLE; \
 } \
 sync_call_result FUNNAME(typename Packer::container_type& msg_can, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
 { \
 	if (!can_overflow && !ST_THIS shrink_send_buffer()) \
 		return NOT_APPLICABLE; \
-	else constexpr_if (NATIVE) \
-		return do_direct_sync_send_msg(msg_can, duration, prior); \
-	typename Packer::container_type out; \
 	auto_duration dur(stat.pack_time_sum); \
-	bool re = ST_THIS packer()->pack_msg(msg_can, out); \
+	bool re = ST_THIS packer()->pack_msg(msg_can, NATIVE); \
 	dur.end(); \
-	return re ? do_direct_sync_send_msg(out, duration, prior) : NOT_APPLICABLE; \
+	return re ? do_direct_sync_send_msgs(msg_can, duration, prior) : NOT_APPLICABLE; \
 } \
 sync_call_result FUNNAME(const char* const pstr[], const size_t len[], size_t num, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
 { \
@@ -901,96 +887,119 @@ sync_call_result FUNNAME(const char* const pstr[], const size_t len[], size_t nu
 	in_msg_type msg; \
 	ST_THIS packer()->pack_msg(msg, pstr, len, num, NATIVE); \
 	dur.end(); \
-	return do_direct_sync_send_msg(msg, duration, prior); \
+	return do_direct_sync_send_msg(as_tvalue(msg), duration, prior); \
 } \
-TCP_SYNC_SEND_MSG_CALL_SWITCH(FUNNAME, sync_call_result)
+TCP_SYNC_SEND_MSG_CALL_SWITCH(FUNNAME)
 
-//guarantee send msg successfully even if can_overflow equal to false, success at here just means putting the msg into tcp::socket_base's send buffer successfully
+//guarantee send msg successfully even if can_overflow equal to false, success at here just means putting the msg into tcp::socket_base's
+// send buffer successfully
 //if can_overflow equal to false and the buffer is not available, will wait until it becomes available
 #define TCP_SYNC_SAFE_SEND_MSG(FUNNAME, SEND_FUNNAME) \
-sync_call_result FUNNAME(in_msg_type& msg, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-	{while (SUCCESS != SEND_FUNNAME(msg, duration, can_overflow, prior)) \
-		SAFE_SEND_MSG_CHECK(NOT_APPLICABLE) return SUCCESS;} \
-sync_call_result FUNNAME(in_msg_ctype& msg, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-	{while (SUCCESS != SEND_FUNNAME(msg, duration, can_overflow, prior)) \
-		SAFE_SEND_MSG_CHECK(NOT_APPLICABLE) return SUCCESS;} \
-sync_call_result FUNNAME(in_msg_type& msg1, in_msg_type& msg2, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-	{while (SUCCESS != SEND_FUNNAME(msg1, msg2, duration, can_overflow, prior)) \
-		SAFE_SEND_MSG_CHECK(NOT_APPLICABLE) return SUCCESS;} \
-sync_call_result FUNNAME(in_msg_ctype& msg1, in_msg_ctype& msg2, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-	{while (SUCCESS != SEND_FUNNAME(msg1, msg2, duration, can_overflow, prior)) \
-		SAFE_SEND_MSG_CHECK(NOT_APPLICABLE) return SUCCESS;} \
+template<typename T> ENABLE_IF_IS_CLASS(T, sync_call_result) FUNNAME(const T& msg, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+	{SAFE_SEND_MSG_CHECK(NOT_APPLICABLE); return SEND_FUNNAME(msg, duration, true, prior);} \
+template<typename T, typename U> ENABLE_IF_IS_CLASS_2(T, U, sync_call_result) \
+FUNNAME(const T& msg1, const U& msg2, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+	{SAFE_SEND_MSG_CHECK(NOT_APPLICABLE); return SEND_FUNNAME(msg1, msg2, duration, true, prior);} \
 sync_call_result FUNNAME(typename Packer::container_type& msg_can, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-	{while (SUCCESS != SEND_FUNNAME(msg_can, duration, can_overflow, prior)) \
-		SAFE_SEND_MSG_CHECK(NOT_APPLICABLE) return SUCCESS;} \
+	{SAFE_SEND_MSG_CHECK(NOT_APPLICABLE); return SEND_FUNNAME(msg_can, duration, true, prior);} \
 sync_call_result FUNNAME(const char* const pstr[], const size_t len[], size_t num, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-	{while (SUCCESS != SEND_FUNNAME(pstr, len, num, duration, can_overflow, prior)) \
-		SAFE_SEND_MSG_CHECK(NOT_APPLICABLE) return SUCCESS;} \
-TCP_SYNC_SEND_MSG_CALL_SWITCH(FUNNAME, sync_call_result)
+	{SAFE_SEND_MSG_CHECK(NOT_APPLICABLE); return SEND_FUNNAME(pstr, len, num, duration, true, prior);} \
+TCP_SYNC_SEND_MSG_CALL_SWITCH(FUNNAME)
 //TCP sync msg sending interface
 ///////////////////////////////////////////////////
 #endif
 
 ///////////////////////////////////////////////////
 //UDP msg sending interface
-#define UDP_SEND_MSG_CALL_SWITCH(FUNNAME, TYPE) \
-TYPE FUNNAME(const char* pstr, size_t len, bool can_overflow = false, bool prior = false) {return FUNNAME(peer_addr, pstr, len, can_overflow, prior);} \
-TYPE FUNNAME(char* pstr, size_t len, bool can_overflow = false, bool prior = false) {return FUNNAME(peer_addr, pstr, len, can_overflow, prior);} \
-TYPE FUNNAME(const typename Family::endpoint& peer_addr, const char* pstr, size_t len, bool can_overflow = false, bool prior = false) \
-    {return FUNNAME(peer_addr, &pstr, &len, 1, can_overflow, prior);} \
-TYPE FUNNAME(const typename Family::endpoint& peer_addr, char* pstr, size_t len, bool can_overflow = false, bool prior = false) \
-    {return FUNNAME(peer_addr, &pstr, &len, 1, can_overflow, prior);} \
-template<typename Buffer> TYPE FUNNAME(const Buffer& buffer, bool can_overflow = false, bool prior = false) {return FUNNAME(peer_addr, buffer, can_overflow, prior);} \
-template<typename Buffer> TYPE FUNNAME(const typename Family::endpoint& peer_addr, const Buffer& buffer, bool can_overflow = false, bool prior = false) \
-	{return FUNNAME(peer_addr, buffer.data(), buffer.size(), can_overflow, prior);}
-
-#define UDP_SEND_MSG(FUNNAME, NATIVE) \
+#define UDP_SEND_MSG_CALL_SWITCH(FUNNAME) \
+template<typename T> ENABLE_IF_IS_CLASS(T, bool) FUNNAME(const T& msg, bool can_overflow = false, bool prior = false) \
+	{return FUNNAME(peer_addr, msg, can_overflow, prior);} \
 bool FUNNAME(const char* const pstr[], const size_t len[], size_t num, bool can_overflow = false, bool prior = false) \
 	{return FUNNAME(peer_addr, pstr, len, num, can_overflow, prior);} \
-bool FUNNAME(const typename Family::endpoint& peer_addr, const char* const pstr[], const size_t len[], size_t num, bool can_overflow = false, bool prior = false) \
+bool FUNNAME(const char* pstr, size_t len, bool can_overflow = false, bool prior = false) {return FUNNAME(peer_addr, pstr, len, can_overflow, prior);} \
+template<size_t size> bool FUNNAME(char(&buff)[size], size_t len, bool can_overflow = false, bool prior = false) \
+	{return FUNNAME(peer_addr, buff, len, can_overflow, prior);} \
+template<size_t size> bool FUNNAME(const char(&buff)[size], bool can_overflow = false, bool prior = false) \
+	{return FUNNAME(buff, size, can_overflow, prior);} \
+bool FUNNAME(const typename Family::endpoint& peer_addr, const char* pstr, size_t len, bool can_overflow = false, bool prior = false) \
+    {return FUNNAME(peer_addr, &pstr, &len, 1, can_overflow, prior);} \
+template<size_t size> bool FUNNAME(const typename Family::endpoint& peer_addr, \
+	char(&buff)[size], size_t len, bool can_overflow = false, bool prior = false) \
+	{return FUNNAME(peer_addr, (char*) buff, std::min(size, len), can_overflow, prior);} \
+template<size_t size> bool FUNNAME(const typename Family::endpoint& peer_addr, \
+	char(&buff)[size], bool can_overflow = false, bool prior = false) {return FUNNAME(peer_addr, buff, size, can_overflow, prior);}
+
+#define UDP_SEND_MSG(FUNNAME, NATIVE) \
+template<typename T> ENABLE_IF_IS_CLASS(T, bool) \
+FUNNAME(const typename Family::endpoint& peer_addr, const T& msg, bool can_overflow = false, bool prior = false) \
+{ \
+	if (!can_overflow && !ST_THIS shrink_send_buffer()) \
+		return false; \
+	in_msg_type xvalue(peer_addr); \
+	ST_THIS packer()->pack_msg(xvalue, msg, NATIVE); \
+	return do_direct_send_msg(as_tvalue(xvalue), prior); \
+} \
+bool FUNNAME(const typename Family::endpoint& peer_addr, \
+	const char* const pstr[], const size_t len[], size_t num, bool can_overflow = false, bool prior = false) \
 { \
 	if (!can_overflow && !ST_THIS shrink_send_buffer()) \
 		return false; \
 	in_msg_type msg(peer_addr); \
 	ST_THIS packer()->pack_msg(msg, pstr, len, num, NATIVE); \
-	return do_direct_send_msg(msg, prior); \
+	return do_direct_send_msg(as_tvalue(msg), prior); \
 } \
-UDP_SEND_MSG_CALL_SWITCH(FUNNAME, bool)
+UDP_SEND_MSG_CALL_SWITCH(FUNNAME)
 
-//guarantee send msg successfully even if can_overflow equal to false, success at here just means putting the msg into udp::socket_base's send buffer successfully
+//guarantee send msg successfully even if can_overflow equal to false, success at here just means putting the msg into udp::socket_base's
+// send buffer successfully
 //if can_overflow equal to false and the buffer is not available, will wait until it becomes available
 #define UDP_SAFE_SEND_MSG(FUNNAME, SEND_FUNNAME) \
-bool FUNNAME(const char* const pstr[], const size_t len[], size_t num, bool can_overflow = false, bool prior = false) \
-	{return FUNNAME(peer_addr, pstr, len, num, can_overflow, prior);} \
-bool FUNNAME(const typename Family::endpoint& peer_addr, const char* const pstr[], const size_t len[], size_t num, bool can_overflow = false, bool prior = false) \
-	{while (!SEND_FUNNAME(peer_addr, pstr, len, num, can_overflow, prior)) SAFE_SEND_MSG_CHECK(false) return true;} \
-UDP_SEND_MSG_CALL_SWITCH(FUNNAME, bool)
+template<typename T> ENABLE_IF_IS_CLASS(T, bool) \
+FUNNAME(const typename Family::endpoint& peer_addr, const T& msg, bool can_overflow = false, bool prior = false) \
+	{SAFE_SEND_MSG_CHECK(false); return SEND_FUNNAME(peer_addr, msg, true, prior);} \
+bool FUNNAME(const typename Family::endpoint& peer_addr, \
+	const char* const pstr[], const size_t len[], size_t num, bool can_overflow = false, bool prior = false) \
+	{SAFE_SEND_MSG_CHECK(false); return SEND_FUNNAME(peer_addr, pstr, len, num, true, prior);} \
+UDP_SEND_MSG_CALL_SWITCH(FUNNAME)
 //UDP msg sending interface
 ///////////////////////////////////////////////////
 
 #ifdef ST_ASIO_SYNC_SEND
 ///////////////////////////////////////////////////
 //UDP sync msg sending interface
-#define UDP_SYNC_SEND_MSG_CALL_SWITCH(FUNNAME, TYPE) \
-TYPE FUNNAME(const char* pstr, size_t len, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-	{return FUNNAME(peer_addr, pstr, len, duration, can_overflow, prior);} \
-TYPE FUNNAME(char* pstr, size_t len, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-	{return FUNNAME(peer_addr, pstr, len, duration, can_overflow, prior);} \
-TYPE FUNNAME(const typename Family::endpoint& peer_addr, const char* pstr, size_t len, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-	{return FUNNAME(peer_addr, &pstr, &len, 1, duration, can_overflow, prior);} \
-TYPE FUNNAME(const typename Family::endpoint& peer_addr, char* pstr, size_t len, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-	{return FUNNAME(peer_addr, &pstr, &len, 1, duration, can_overflow, prior);} \
-template<typename Buffer> TYPE FUNNAME(const Buffer& buffer, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-	{return FUNNAME(peer_addr, buffer, duration, can_overflow, prior);} \
-template<typename Buffer> \
-TYPE FUNNAME(const typename Family::endpoint& peer_addr, const Buffer& buffer, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-	{return FUNNAME(peer_addr, buffer.data(), buffer.size(), duration, can_overflow, prior);}
-
-#define UDP_SYNC_SEND_MSG(FUNNAME, NATIVE) \
+#define UDP_SYNC_SEND_MSG_CALL_SWITCH(FUNNAME) \
+template<typename T> ENABLE_IF_IS_CLASS(T, sync_call_result) FUNNAME(const T& msg, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+	{return FUNNAME(peer_addr, msg, duration, can_overflow, prior);} \
 sync_call_result FUNNAME(const char* const pstr[], const size_t len[], size_t num, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
 	{return FUNNAME(peer_addr, pstr, len, num, duration, can_overflow, prior);} \
-sync_call_result FUNNAME(const typename Family::endpoint& peer_addr, const char* const pstr[], const size_t len[], size_t num, \
-	unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+sync_call_result FUNNAME(const char* pstr, size_t len, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+	{return FUNNAME(peer_addr, pstr, len, duration, can_overflow, prior);} \
+template<size_t size> sync_call_result FUNNAME(char(&buff)[size], size_t len, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+	{return FUNNAME(peer_addr, buff, len, duration, can_overflow, prior);} \
+template<size_t size> sync_call_result FUNNAME(char(&buff)[size], unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+	{return FUNNAME(peer_addr, buff, size, duration, can_overflow, prior);} \
+sync_call_result FUNNAME(const typename Family::endpoint& peer_addr, \
+	const char* pstr, size_t len, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+	{return FUNNAME(peer_addr, &pstr, &len, 1, duration, can_overflow, prior);} \
+template<size_t size> sync_call_result FUNNAME(const typename Family::endpoint& peer_addr, \
+	char(&buff)[size], size_t len, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+	{return FUNNAME(peer_addr, (char*) buff, std::min(size, len), duration, can_overflow, prior);} \
+template<size_t size> sync_call_result FUNNAME(const typename Family::endpoint& peer_addr, \
+	char(&buff)[size], unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+	{return FUNNAME(peer_addr, buff, size, duration, can_overflow, prior);}
+
+#define UDP_SYNC_SEND_MSG(FUNNAME, NATIVE) \
+template<typename T> ENABLE_IF_IS_CLASS(T, sync_call_result) FUNNAME(const typename Family::endpoint& peer_addr, \
+	const T& msg, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+{ \
+	if (!can_overflow && !ST_THIS shrink_send_buffer()) \
+		return NOT_APPLICABLE; \
+	in_msg_type xvalue(peer_addr); \
+	ST_THIS packer()->pack_msg(xvalue, msg, NATIVE); \
+	return do_direct_sync_send_msg(as_tvalue(xvalue), duration, prior); \
+} \
+sync_call_result FUNNAME(const typename Family::endpoint& peer_addr, \
+	const char* const pstr[], const size_t len[], size_t num, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
 { \
 	if (!can_overflow && !ST_THIS shrink_send_buffer()) \
 		return NOT_APPLICABLE; \
@@ -998,87 +1007,21 @@ sync_call_result FUNNAME(const typename Family::endpoint& peer_addr, const char*
 	ST_THIS packer()->pack_msg(msg, pstr, len, num, NATIVE); \
 	return do_direct_sync_send_msg(msg, duration, prior); \
 } \
-UDP_SYNC_SEND_MSG_CALL_SWITCH(FUNNAME, sync_call_result)
+UDP_SYNC_SEND_MSG_CALL_SWITCH(FUNNAME)
 
-//guarantee send msg successfully even if can_overflow equal to false, success at here just means putting the msg into udp::socket_base's send buffer successfully
+//guarantee send msg successfully even if can_overflow equal to false, success at here just means putting the msg into udp::socket_base's
+// send buffer successfully
 //if can_overflow equal to false and the buffer is not available, will wait until it becomes available
 #define UDP_SYNC_SAFE_SEND_MSG(FUNNAME, SEND_FUNNAME) \
-sync_call_result FUNNAME(const char* const pstr[], const size_t len[], size_t num, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-	{return FUNNAME(peer_addr, pstr, len, num, duration, can_overflow, prior);} \
+template<typename T> ENABLE_IF_IS_CLASS(T, sync_call_result) FUNNAME(const typename Family::endpoint& peer_addr, \
+	const T& msg, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+	{SAFE_SEND_MSG_CHECK(NOT_APPLICABLE); return SEND_FUNNAME(peer_addr, msg, duration, true, prior);} \
 sync_call_result FUNNAME(const typename Family::endpoint& peer_addr, \
 	const char* const pstr[], const size_t len[], size_t num, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-	{while (SUCCESS != SEND_FUNNAME(peer_addr, pstr, len, num, duration, can_overflow, prior)) \
-		SAFE_SEND_MSG_CHECK(NOT_APPLICABLE) return SUCCESS;} \
-UDP_SYNC_SEND_MSG_CALL_SWITCH(FUNNAME, sync_call_result)
+	{SAFE_SEND_MSG_CHECK(NOT_APPLICABLE); return SEND_FUNNAME(peer_addr, pstr, len, num, duration, true, prior);} \
+UDP_SYNC_SEND_MSG_CALL_SWITCH(FUNNAME)
 //UDP sync msg sending interface
 ///////////////////////////////////////////////////
-#endif
-
-class log_formater
-{
-public:
-	static void to_time_str(time_t time, std::stringstream& os)
-	{
-		char time_buff[64];
-#if defined(_MSC_VER) || defined(__MSVCRT__)
-		ctime_s(time_buff, sizeof(time_buff), &time);
-#else
-		ctime_r(&time, time_buff);
-#endif
-		size_t len = strlen(time_buff);
-		assert(len > 0);
-		if ('\n' == *boost::next(time_buff, --len))
-			*boost::next(time_buff, len) = '\0';
-
-		os << time_buff;
-	}
-
-	static void all_out(const char* head, char* buff, size_t buff_len, const char* fmt, va_list& ap)
-	{
-		assert(NULL != buff && buff_len > 0);
-
-		std::stringstream os;
-		os.rdbuf()->pubsetbuf(buff, buff_len);
-
-		if (NULL != head)
-			os << '[' << head << "] ";
-		os << '[' << boost::this_thread::get_id() << "] ";
-
-		to_time_str(time(NULL), os);
-		os << " -> ";
-
-#if defined(_MSVC_STL_VERSION) || defined(_LIBCPP_VERSION)
-		os.rdbuf()->sgetn(buff, buff_len);
-#endif
-		size_t len = (size_t) os.tellp();
-		if (len >= buff_len)
-			*boost::next(buff, buff_len - 1) = '\0';
-		else
-			vsnprintf(boost::next(buff, len), buff_len - len, fmt, ap);
-	}
-};
-
-#define all_out_helper(head, buff, buff_len) va_list ap; va_start(ap, fmt); log_formater::all_out(head, buff, buff_len, fmt, ap); va_end(ap)
-#define all_out_helper2(head) char output_buff[ST_ASIO_UNIFIED_OUT_BUF_NUM]; all_out_helper(head, output_buff, sizeof(output_buff)); puts(output_buff)
-
-#ifndef ST_ASIO_CUSTOM_LOG
-class unified_out
-{
-public:
-#ifdef ST_ASIO_NO_UNIFIED_OUT
-	static void fatal_out(const char* fmt, ...) {}
-	static void error_out(const char* fmt, ...) {}
-	static void warning_out(const char* fmt, ...) {}
-	static void info_out(const char* fmt, ...) {}
-	static void debug_out(const char* fmt, ...) {}
-#else
-	static void fatal_out(const char* fmt, ...) {all_out_helper2(NULL);}
-	static void error_out(const char* fmt, ...) {all_out_helper2(NULL);}
-	static void warning_out(const char* fmt, ...) {all_out_helper2(NULL);}
-	static void info_out(const char* fmt, ...) {all_out_helper2(NULL);}
-	static void debug_out(const char* fmt, ...) {all_out_helper2(NULL);}
-#endif
-};
 #endif
 
 } //namespace

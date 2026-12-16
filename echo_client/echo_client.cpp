@@ -104,9 +104,9 @@ public:
 		msg.replace(0, sizeof(size_t), (const char*) &recv_index, sizeof(size_t)); //seq
 
 #ifdef ST_ASIO_WANT_MSG_SEND_NOTIFY
-		send_msg(boost::cref(msg).get()); //can not apply new feature introduced by version 2.2.0, we need a whole message in on_msg_send
+		send_msg(msg); //can not apply new feature introduced by version 2.2.0, we need a whole message in on_msg_send
 #else
-		send_msg(msg); //new feature introduced by version 2.2.0, avoid one memory replication
+		send_msg(as_tvalue(msg)); //new feature introduced by version 2.2.0, avoid one memory replication
 #endif
 	}
 
@@ -279,7 +279,7 @@ void send_msg_randomly(echo_client& client, size_t msg_num, size_t msg_len, char
 	{
 		memcpy(buff, &i, sizeof(size_t)); //seq
 
-		client.safe_random_send_msg((const char*) buff, msg_len); //can_overflow is false, it's important
+		client.safe_random_send_msg(buff, msg_len); //can_overflow is false, it's important
 		send_bytes += msg_len;
 
 		unsigned new_percent = (unsigned) (100 * send_bytes / total_msg_bytes);

@@ -1,6 +1,12 @@
 #ifndef _CLIENT_H_
 #define _CLIENT_H_
 
+#include "../include/ext/tcp.h"
+using namespace st_asio_wrapper;
+using namespace st_asio_wrapper::tcp;
+using namespace st_asio_wrapper::ext;
+//using namespace st_asio_wrapper::ext::tcp;
+
 //demonstrates how to call multi_client_base in client_socket_base (just like server_socket_base call server_base)
 class my_matrix : public i_matrix
 {
@@ -99,8 +105,7 @@ public:
 		return socket_ptr ? (socket_ptr->force_shutdown(), true) : false;
 	}
 
-	bool send_msg(const std::string& name, const std::string& msg) {std::string xvalue(msg); return send_msg(name, xvalue);}
-	bool send_msg(const std::string& name, std::string& msg)
+	template<typename T> bool send_msg(const std::string& name, const T& msg)
 	{
 		BOOST_AUTO(socket_ptr, find_link(name));
 		return socket_ptr ?  socket_ptr->send_msg(msg) : false;

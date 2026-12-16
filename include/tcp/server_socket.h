@@ -37,8 +37,8 @@ public:
 	virtual void take_over(boost::shared_ptr<generic_server_socket> socket_ptr) {} //restore this socket from socket_ptr
 
 	void disconnect() {force_shutdown();}
-	void force_shutdown() {ST_THIS dispatch_in_io_strand(boost::bind(&generic_server_socket::do_force_shutdown, this));}
-	void graceful_shutdown() {ST_THIS dispatch_in_io_strand(boost::bind(&generic_server_socket::do_graceful_shutdown, this));}
+	void force_shutdown() {ST_THIS defer_in_io_strand(boost::bind(&generic_server_socket::do_force_shutdown, this));}
+	void graceful_shutdown() {ST_THIS defer_in_io_strand(boost::bind(&generic_server_socket::do_graceful_shutdown, this));}
 
 protected:
 	Server& get_server() {return server;}

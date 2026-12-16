@@ -914,14 +914,64 @@
  * Macro ST_ASIO_CAN_EMPTY_NOT_SAFE and ST_ASIO_ARBITRARY_SEND are removed, then your queue must provide 'is_empty' function.
  *
  * HIGHLIGHT:
+ * Make timer thread safe.
+ * Add demo callback to demonstrate the usage of callbacks.
  *
  * FIX:
+ * Fix CRT check, CPP lib check and target platform check.
+ * Fix warnings from make in MSYS2.
+ * Fix race condition (for ssl).
  *
  * ENHANCEMENTS:
+ * Make timer thread safe.
+ * Add demo callback to demonstrate the usage of callbacks.
+ * Add support of binding operation for Unix Domain Socket.
+ * Simplify the check of LP64 platform.
+ * Performance optimization (by constexpr if statement and reducing type erasure).
+ * Eliminate the delay of the first TCP connecting.
  *
  * DELETION:
  * Delete macro ST_ASIO_CAN_EMPTY_NOT_SAFE and ST_ASIO_ARBITRARY_SEND, then your queue must provide 'is_empty' function,
  *  see queue::is_empty in container.h for more details.
+ *
+ * REFACTORING:
+ *
+ * REPLACEMENTS:
+ *
+ * ===============================================================
+ * 2027.1.1		version 2.6.0
+ *
+ * SPECIAL ATTENTION (incompatible with old editions):
+ * The overload of direct_(sync_)send_msg that takes a container has been renamed to direct_(sync_)send_msgs.
+ * Please carefully use executor::track_async_call function, check the comments in executor.h for more details,
+ *  object_pool is derived from executor, and the st_asio_wrapper::socket if ST_ASIO_DELAY_CLOSE is > 0
+ * If you want to forward a message to st_asio_wrapper, now you must wrap it as a tvalue instead of just an lvalue as before.
+ * Interface i_packer been changed from:
+ *  virtual bool pack_msg(msg_type& msg, container_type& msg_can);
+ *  virtual bool pack_msg(msg_type& msg1, msg_type& msg2, container_type& msg_can);
+ *  virtual bool pack_msg(container_type& in, container_type& out);
+ * to:
+ *  virtual bool pack_msg(container_type& in_out, bool native = false);
+ *
+ * HIGHLIGHT:
+ * Support fixed size arrays in (sync_)(safe_)send_(native_)msg, (safe_)broadcast_(native_)msg series functions.
+ * Supplement many overloads to direct_(sync_)send_msg(s), (sync_)(safe_)send_(native_)msg, (safe_)broadcast_(native_)msg series functions,
+ *  now any object that provides functions 'const char* data() const', 'size_t size() const' and 'bool empty() const' can be used in the latter
+ *  two series functions, it can also be used in direct_(sync_)send_msg(s) if its type is msg_type (defined by your packer) or your msg_type 
+ *  can be constructed by '(const char*, size_t)', but the latter will done by memory replicaton, please note.
+ *  if your msg already packed in an object, try to send it via direct_(sync_)send_msg(s), if compilation error occur, use
+ *  (sync_)(safe_)send_native_msg or (safe_)broadcast_native_msg series functions, but your msg will be copied into ascs, please note.
+ *
+ * FIX:
+ * Fix core dump if i_service destruct without call stop_service for it.
+ *
+ * ENHANCEMENTS:
+ * Introduce struct tvalue and helper function as_tvalue, if you want to forward a message to st_asio_wrapper, now you must wrap it as a tvalue
+ *  instead of just an lvalue as before.
+ * Reduce type erasure (performance optimization).
+ * Avoid timer handler replication.
+ *
+ * DELETION:
  *
  * REFACTORING:
  *
@@ -936,8 +986,12 @@
 # pragma once
 #endif // defined(_MSC_VER) && (_MSC_VER >= 1200)
 
-#define ST_ASIO_VER		20500	//[x]xyyzz -> [x]x.[y]y.[z]z
-#define ST_ASIO_VERSION	"2.5.0"
+#include <boost/asio.hpp>
+#include <boost/version.hpp>
+#include <boost/static_assert.hpp>
+
+#define ST_ASIO_VER		20600	//[x]xyyzz -> [x]x.[y]y.[z]z
+#define ST_ASIO_VERSION	"2.6.0"
 
 //#define ST_ASIO_HIDE_WARNINGS
 
@@ -1007,12 +1061,14 @@
 #endif
 
 #if _MSVC_LANG > 201402L || (defined(__cpp_if_constexpr) && __cpp_if_constexpr >= 201606L)
+	#define HAS_CONSTEXPR_IF
+#endif
+#ifdef HAS_CONSTEXPR_IF
 	#define constexpr_if if constexpr
 #else
 	#define constexpr_if if
 #endif
 
-BOOST_STATIC_ASSERT_MSG(BOOST_VERSION >= 104900, "st_asio_wrapper only support boost 1.49 or higher.");
 #if BOOST_VERSION < 106000
 	namespace boost {namespace placeholders {using ::_1; using ::_2; using ::_3;}}
 #endif
@@ -1033,6 +1089,7 @@ BOOST_STATIC_ASSERT_MSG(BOOST_VERSION >= 104900, "st_asio_wrapper only support b
 #else
 	#define make_strand_handler(S, F) boost::asio::bind_executor(S, F)
 #endif
+BOOST_STATIC_ASSERT_MSG(BOOST_VERSION >= 104900, "st_asio_wrapper only support boost 1.49 or higher.");
 //boost and compiler check
 
 //configurations

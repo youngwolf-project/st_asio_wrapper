@@ -101,40 +101,14 @@ public:
 
 		return true;
 	}
-	virtual bool pack_msg(typename super::msg_type& msg, typename super::container_type& msg_can)
+	virtual bool pack_msg(typename super::container_type& in_out)
 	{
-		size_t len = msg.size();
-		if (len > get_max_msg_size())
-			return false;
-
-		ST_ASIO_HEAD_TYPE head_len = packer_helper::pack_header(len);
-		msg_can.emplace_back((const char*) &head_len, ST_ASIO_HEAD_LEN);
-		msg_can.emplace_back().swap(msg);
-
-		return true;
-	}
-	virtual bool pack_msg(typename super::msg_type& msg1, typename super::msg_type& msg2, typename super::container_type& msg_can)
-	{
-		size_t len = msg1.size() + msg2.size();
+		size_t len = st_asio_wrapper::get_size_in_byte(in_out);
 		if (len > get_max_msg_size()) //not considered overflow
 			return false;
 
 		ST_ASIO_HEAD_TYPE head_len = packer_helper::pack_header(len);
-		msg_can.emplace_back((const char*) &head_len, ST_ASIO_HEAD_LEN);
-		msg_can.emplace_back().swap(msg1);
-		msg_can.emplace_back().swap(msg2);
-
-		return true;
-	}
-	virtual bool pack_msg(typename super::container_type& in, typename super::container_type& out)
-	{
-		size_t len = st_asio_wrapper::get_size_in_byte(in);
-		if (len > get_max_msg_size()) //not considered overflow
-			return false;
-
-		ST_ASIO_HEAD_TYPE head_len = packer_helper::pack_header(len);
-		out.emplace_back((const char*) &head_len, ST_ASIO_HEAD_LEN);
-		out.splice(out.end(), in);
+		in_out.emplace_front((const char*) &head_len, ST_ASIO_HEAD_LEN);
 
 		return true;
 	}
@@ -177,46 +151,16 @@ public:
 
 		return false;
 	}
-	virtual bool pack_msg(typename super::msg_type& msg, typename super::container_type& msg_can)
+	virtual bool pack_msg(typename super::container_type& in_out)
 	{
-		size_t len = msg.size();
-		if (len > get_max_msg_size())
-			return false;
-
-		ST_ASIO_HEAD_TYPE head_len = packer_helper::pack_header(len);
-		BOOST_AUTO(raw_msg, new T());
-		raw_msg->assign((const char*) &head_len, ST_ASIO_HEAD_LEN);
-		msg_can.emplace_back(raw_msg);
-		msg_can.emplace_back().swap(msg);
-
-		return true;
-	}
-	virtual bool pack_msg(typename super::msg_type& msg1, typename super::msg_type& msg2, typename super::container_type& msg_can)
-	{
-		size_t len = msg1.size() + msg2.size();
+		size_t len = st_asio_wrapper::get_size_in_byte(in_out);
 		if (len > get_max_msg_size()) //not considered overflow
 			return false;
 
 		ST_ASIO_HEAD_TYPE head_len = packer_helper::pack_header(len);
 		BOOST_AUTO(raw_msg, new T());
 		raw_msg->assign((const char*) &head_len, ST_ASIO_HEAD_LEN);
-		msg_can.emplace_back(raw_msg);
-		msg_can.emplace_back().swap(msg1);
-		msg_can.emplace_back().swap(msg2);
-
-		return true;
-	}
-	virtual bool pack_msg(typename super::container_type& in, typename super::container_type& out)
-	{
-		size_t len = st_asio_wrapper::get_size_in_byte(in);
-		if (len > get_max_msg_size()) //not considered overflow
-			return false;
-
-		ST_ASIO_HEAD_TYPE head_len = packer_helper::pack_header(len);
-		BOOST_AUTO(raw_msg, new T());
-		raw_msg->assign((const char*) &head_len, ST_ASIO_HEAD_LEN);
-		out.emplace_back(raw_msg);
-		out.splice(out.end(), in);
+		in_out.emplace_front(raw_msg);
 
 		return true;
 	}
@@ -249,10 +193,9 @@ class fixed_length_packer : public packer<>
 {
 public:
 	using packer::pack_msg;
-	virtual bool pack_msg(msg_type& msg, const char* const pstr[], const size_t len[], size_t num, bool native = false) {return packer::pack_msg(msg, pstr, len, num, true);}
-	virtual bool pack_msg(msg_type& msg, container_type& msg_can) {msg_can.emplace_back().swap(msg); return true;}
-	virtual bool pack_msg(msg_type& msg1, msg_type& msg2, container_type& msg_can) {msg_can.emplace_back().swap(msg1); msg_can.emplace_back().swap(msg2); return true;}
-	virtual bool pack_msg(container_type& in, container_type& out) {in.swap(out); return true;}
+	virtual bool pack_msg(msg_type& msg, const char* const pstr[], const size_t len[], size_t num, bool native = false)
+		{return packer::pack_msg(msg, pstr, len, num, true);}
+	virtual bool pack_msg(container_type& in_out) {return true;}
 	//not support heartbeat because fixed_length_unpacker cannot recognize heartbeat message
 };
 
@@ -288,46 +231,16 @@ public:
 
 		return true;
 	}
-	virtual bool pack_msg(msg_type& msg, container_type& msg_can)
+	virtual bool pack_msg(container_type& in_out)
 	{
-		size_t len = _prefix.size() + msg.size() + _suffix.size();
+		size_t len = _prefix.size() + _suffix.size() + st_asio_wrapper::get_size_in_byte(in_out);
 		if (len > ST_ASIO_MSG_BUFFER_SIZE) //not considered overflow
 			return false;
 
 		if (!_prefix.empty())
-			msg_can.emplace_back(_prefix);
-		msg_can.emplace_back().swap(msg);
+			in_out.emplace_front(_prefix);
 		if (!_suffix.empty())
-			msg_can.emplace_back(_suffix);
-
-		return true;
-	}
-	virtual bool pack_msg(msg_type& msg1, msg_type& msg2, container_type& msg_can)
-	{
-		size_t len = _prefix.size() + msg1.size() + msg2.size() + _suffix.size();
-		if (len > ST_ASIO_MSG_BUFFER_SIZE) //not considered overflow
-			return false;
-
-		if (!_prefix.empty())
-			msg_can.emplace_back(_prefix);
-		msg_can.emplace_back().swap(msg1);
-		msg_can.emplace_back().swap(msg2);
-		if (!_suffix.empty())
-			msg_can.emplace_back(_suffix);
-
-		return true;
-	}
-	virtual bool pack_msg(container_type& in, container_type& out)
-	{
-		size_t len = _prefix.size() + _suffix.size() + st_asio_wrapper::get_size_in_byte(in);
-		if (len > ST_ASIO_MSG_BUFFER_SIZE) //not considered overflow
-			return false;
-
-		if (!_prefix.empty())
-			out.emplace_back(_prefix);
-		out.splice(out.end(), in);
-		if (!_suffix.empty())
-			out.emplace_back(_suffix);
+			in_out.emplace_back(_suffix);
 
 		return true;
 	}

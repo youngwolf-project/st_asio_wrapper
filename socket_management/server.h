@@ -1,6 +1,12 @@
 #ifndef _SERVER_H_
 #define _SERVER_H_
 
+#include "../include/ext/tcp.h"
+using namespace st_asio_wrapper;
+using namespace st_asio_wrapper::tcp;
+using namespace st_asio_wrapper::ext;
+//using namespace st_asio_wrapper::ext::tcp;
+
 class my_server_socket : public ext::tcp::server_socket
 {
 public:
@@ -22,12 +28,13 @@ protected:
 		raw_msg->assign(" (from the server)");
 
 		ST_ASIO_DEFAULT_PACKER::msg_type msg2(raw_msg);
-		return send_msg(msg, msg2); //new feature introduced in 2.2.0
+		return send_msg(as_tvalue(msg), as_tvalue(msg2)); //new feature introduced in 2.2.0
 	}
 #elif 2 == PACKER_UNPACKER_TYPE
-	virtual bool on_msg_handle(out_msg_type& msg) {return send_msg(msg);}
+	virtual bool on_msg_handle(out_msg_type& msg) {return send_msg(as_tvalue(msg));}
 #else
-	virtual bool on_msg_handle(out_msg_type& msg) {std::string msg2(" (from the server)"); return send_msg(msg, msg2);} //new feature introduced in 2.2.0
+	virtual bool on_msg_handle(out_msg_type& msg) {std::string msg2(" (from the server)"); return send_msg(as_tvalue(msg), as_tvalue(msg2));}
+	//new feature introduced in 2.2.0
 #endif
 	//msg handling end
 };

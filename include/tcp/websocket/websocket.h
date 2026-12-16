@@ -114,7 +114,8 @@ class client_socket_base : public socket<tcp::client_socket_base<Packer, Unpacke
 	InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>>
 {
 private:
-	typedef socket<tcp::client_socket_base<Packer, Unpacker, Matrix, stream<Socket, LowestLayerGetter>, InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>> super;
+	typedef socket<tcp::client_socket_base<Packer, Unpacker, Matrix, stream<Socket, LowestLayerGetter>,
+		InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>> super;
 
 public:
 	using super::super;
@@ -126,7 +127,7 @@ public:
 	void force_shutdown(bool reconnect = false) {graceful_shutdown(reconnect);}
 	void graceful_shutdown(bool reconnect = false)
 	{
-		this->dispatch_in_io_strand([this, reconnect]() {
+		this->defer_in_io_strand([this, reconnect]() {
 			if (!this->is_ready())
 				return super::force_shutdown(reconnect);
 
@@ -185,7 +186,8 @@ class server_socket_base : public socket<tcp::server_socket_base<Packer, Unpacke
 	InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>>
 {
 private:
-	typedef socket<tcp::server_socket_base<Packer, Unpacker, Server, stream<Socket, LowestLayerGetter>, InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>> super;
+	typedef socket<tcp::server_socket_base<Packer, Unpacker, Server, stream<Socket, LowestLayerGetter>,
+		InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>> super;
 
 public:
 	using super::super;
@@ -195,7 +197,7 @@ public:
 
 	void disconnect() {force_shutdown();}
 	void force_shutdown() {graceful_shutdown();}
-	void graceful_shutdown() {this->dispatch_in_io_strand([this]() {if (this->is_ready()) shutdown_websocket(); else super::force_shutdown();});}
+	void graceful_shutdown() {this->defer_in_io_strand([this]() {if (this->is_ready()) shutdown_websocket(); else super::force_shutdown();});}
 
 protected:
 	virtual bool do_start() //intercept tcp::server_socket_base::do_start (to add handshake)
@@ -216,7 +218,8 @@ protected:
 		return true;
 	}
 
-	virtual void on_unpack_error() {unified_out::info_out(ST_ASIO_LLF " can not unpack msg.", this->id()); this->unpacker()->dump_left_data(); this->force_shutdown();}
+	virtual void on_unpack_error()
+		{unified_out::info_out(ST_ASIO_LLF " can not unpack msg.", this->id()); this->unpacker()->dump_left_data(); this->force_shutdown();}
 
 private:
 	void handle_handshake(const boost::system::error_code& ec)

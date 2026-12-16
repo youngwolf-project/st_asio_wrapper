@@ -13,7 +13,8 @@
 #ifndef _ST_ASIO_TRACKED_EXECUTOR_H_
 #define _ST_ASIO_TRACKED_EXECUTOR_H_
 
-#include "config.h"
+#include <boost/smart_ptr.hpp>
+
 #include "executor.h"
 
 namespace st_asio_wrapper

@@ -94,7 +94,7 @@ public:
 		dur.end();
 
 		if (!msg.empty())
-			do_direct_send_msg(msg);
+			do_direct_send_msg(as_tvalue(msg));
 	}
 
 	//reset all, be ensure that there's no any operations performed on this socket when invoke it
@@ -307,8 +307,10 @@ private:
 	using super::handle_error;
 	using super::handle_msg;
 	using super::do_direct_send_msg;
+	using super::do_direct_send_msgs;
 #ifdef ST_ASIO_SYNC_SEND
 	using super::do_direct_sync_send_msg;
+	using super::do_direct_sync_send_msgs;
 #endif
 
 	void shutdown()

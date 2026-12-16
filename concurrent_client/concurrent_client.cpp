@@ -35,21 +35,25 @@ public:
 	void begin(float max_delay_, size_t msg_len_) {max_delay = max_delay_; msg_len = msg_len_;}
 
 protected:
-	bool check_delay(bool restart_timer)
+	int check_delay(bool restart_timer)
 	{
+		int re = -1;
 		boost::lock_guard<boost::mutex> lock(mutex);
-		if (is_connected() && (double) last_send_time.elapsed().wall / 1000000000 > max_delay)
+		double time_elapsed = (double) last_send_time.elapsed().wall / 1000000000;
+		if (is_connected())
 		{
-			force_shutdown();
-			return false;
+			if (time_elapsed > max_delay)
+				force_shutdown();
+			else
+				re = (int) ((max_delay - time_elapsed) * 1000);
 		}
-		else if (restart_timer)
+		if (restart_timer)
 		{
 			last_send_time.stop();
 			last_send_time.start();
 		}
 
-		return true;
+		return re;
 	}
 
 	virtual void on_connect()
@@ -57,25 +61,40 @@ protected:
 		boost::asio::ip::tcp::no_delay option(true);
 		lowest_layer().set_option(option);
 
+#ifdef ST_ASIO_SYNC_DISPATCH
+		msg_can_1.clear();
+#endif
+		msg_can_2.clear();
+
 		char* buff = new char[msg_len];
 		memset(buff, '$', msg_len); //what should we send?
+		send_msg(buff, msg_len, true);
+		delete[] buff;
 
 		last_send_time.stop();
 		last_send_time.start();
-		send_msg(buff, msg_len, true);
-
-		delete[] buff;
-		set_timer(TIMER_END, 5000, boost::bind(&echo_socket::check_delay, this, false));
+		set_timer(TIMER_END, 5000, boost::lambda::bind(&echo_socket::check_delay, this, false) >= 0);
 
 		client_socket::on_connect();
 	}
+
+	void send_msg_can_1() {direct_send_msgs(msg_can_1, true); msg_can_1.clear();}
+	void dispatch_msg_can_1() {dispatch_in_io_strand(boost::bind(&echo_socket::send_msg_can_1, this));}
+	void send_msg_can_2() {direct_send_msgs(msg_can_2, true); msg_can_2.clear();}
+	void dispatch_msg_can_2() {dispatch_in_io_strand(boost::bind(&echo_socket::send_msg_can_2, this));}
 
 	//msg handling
 #ifdef ST_ASIO_SYNC_DISPATCH
 	virtual size_t on_msg(list<out_msg_type>& msg_can)
 	{
-		st_asio_wrapper::do_something_to_all(msg_can, boost::bind(&echo_socket::handle_msg, this, boost::placeholders::_1));
-		msg_can.clear();
+		int time_left = check_delay(true);
+		if (time_left < 0)
+			msg_can.clear();
+		else
+		{
+			msg_can_1.splice(msg_can_1.end(), msg_can);
+			set_timer(TIMER_END + 1, time_left / 2, (boost::lambda::bind(&echo_socket::dispatch_msg_can_1, this), false));
+		}
 
 		return 1;
 	}
@@ -83,24 +102,44 @@ protected:
 #ifdef ST_ASIO_DISPATCH_BATCH_MSG
 	virtual size_t on_msg_handle(out_queue_type& msg_can)
 	{
-		assert(!msg_can.empty());
-		out_container_type tmp_can;
-		msg_can.swap(tmp_can);
+		int time_left = check_delay(true);
+		if (time_left < 0)
+			msg_can.clear();
+		else
+		{
+			assert(!msg_can.empty());
+			out_container_type tmp_can;
+			msg_can.swap(tmp_can);
 
-		st_asio_wrapper::do_something_to_all(tmp_can, boost::bind(&echo_socket::handle_msg, this, boost::placeholders::_1));
-		return tmp_can.size();
+			msg_can_2.splice(msg_can_2.end(), tmp_can);
+			set_timer(TIMER_END + 2, time_left / 2, (boost::lambda::bind(&echo_socket::dispatch_msg_can_2, this), false));
+		}
+
+		return 1;
 	}
 #else
-	virtual bool on_msg_handle(out_msg_type& msg) {handle_msg(msg); return true;}
+	virtual bool on_msg_handle(out_msg_type& msg)
+	{
+		int time_left = check_delay(true);
+		if (time_left >= 0)
+		{
+			msg_can_2.emplace_back(as_tvalue(msg));
+			set_timer(TIMER_END + 2, time_left / 2, (boost::lambda::bind(&echo_socket::dispatch_msg_can_2, this), false));
+		}
+
+		return true;
+	}
 #endif
 	//msg handling end
 
 private:
-	void handle_msg(out_msg_type& msg) {if (check_delay(true)) direct_send_msg(msg, true);}
-
-private:
 	float max_delay;
 	size_t msg_len;
+
+#ifdef ST_ASIO_SYNC_DISPATCH
+	list<out_msg_type> msg_can_1;
+#endif
+	out_container_type msg_can_2;
 
 	boost::timer::cpu_timer last_send_time;
 	boost::mutex mutex;
@@ -141,8 +180,9 @@ int main(int argc, const char* argv[])
 	int thread_num = 1;
 	if (argc > 3)
 		thread_num = std::min(16, std::max(thread_num, atoi(argv[3])));
-	//add one thread will seriously impact IO throughput when doing performance benchmark, this is because the business logic is very simple (send original messages back,
-	//or just add up total message size), under this scenario, just one service thread without receiving buffer will obtain the best IO throughput.
+	//add one thread will seriously impact IO throughput when doing performance benchmark, this is because the business logic
+	// is very simple (send original messages back, or just add up total message size), under this scenario, just one service thread
+	// without receiving buffer will obtain the best IO throughput.
 	//the server has such behavior too.
 
 	for (size_t i = 0; i < link_num; ++i)
