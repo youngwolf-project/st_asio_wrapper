@@ -830,7 +830,7 @@ template<typename T> ENABLE_IF_IS_CLASS(T, void) FUNNAME(const T& msg, bool can_
 	{ST_THIS do_something_to_all(boost::bind((bool (Socket::*)(const T&, bool, bool)) &Socket::SEND_FUNNAME, \
 		boost::placeholders::_1, boost::cref(msg), can_overflow, prior));} \
 template<typename T, typename U> ENABLE_IF_IS_CLASS_2(T, U, void) FUNNAME(const T& msg1, const U& msg2, bool can_overflow = false, bool prior = false) \
-	{ST_THIS do_something_to_all(boost::bind((bool (Socket::*)(const T&, const T&, bool, bool)) &Socket::SEND_FUNNAME, \
+	{ST_THIS do_something_to_all(boost::bind((bool (Socket::*)(const T&, const U&, bool, bool)) &Socket::SEND_FUNNAME, \
 		boost::placeholders::_1, boost::cref(msg1), boost::cref(msg2), can_overflow, prior));} \
 void FUNNAME(const char* const pstr[], const size_t len[], size_t num, bool can_overflow = false, bool prior = false) \
 	{ST_THIS do_something_to_all(boost::bind((bool (Socket::*)(const char* const[], const size_t[], size_t, bool, bool)) &Socket::SEND_FUNNAME, \
@@ -846,7 +846,9 @@ TCP_SEND_MSG_CALL_SWITCH(FUNNAME, void)
 sync_call_result FUNNAME(const char* pstr, size_t len, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
 	{return FUNNAME(&pstr, &len, 1, duration, can_overflow, prior);} \
 template<size_t size> sync_call_result FUNNAME(char(&buff)[size], size_t len, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
-	{return FUNNAME((char*) buff, std::min(size, len), duration, can_overflow, prior);}
+	{return FUNNAME((char*) buff, std::min(size, len), duration, can_overflow, prior);} \
+template<size_t size> sync_call_result FUNNAME(const char(&buff)[size], bool can_overflow = false, bool prior = false) \
+	{return FUNNAME(buff, size, can_overflow, prior);}
 
 #define TCP_SYNC_SEND_MSG(FUNNAME, NATIVE) \
 template<typename T> ENABLE_IF_IS_CLASS(T, sync_call_result) FUNNAME(const T& msg, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
@@ -923,11 +925,10 @@ template<size_t size> bool FUNNAME(const char(&buff)[size], bool can_overflow = 
 	{return FUNNAME(buff, size, can_overflow, prior);} \
 bool FUNNAME(const typename Family::endpoint& peer_addr, const char* pstr, size_t len, bool can_overflow = false, bool prior = false) \
     {return FUNNAME(peer_addr, &pstr, &len, 1, can_overflow, prior);} \
-template<size_t size> bool FUNNAME(const typename Family::endpoint& peer_addr, \
-	char(&buff)[size], size_t len, bool can_overflow = false, bool prior = false) \
+template<size_t size> bool FUNNAME(const typename Family::endpoint& peer_addr, char(&buff)[size], size_t len, bool can_overflow = false, bool prior = false) \
 	{return FUNNAME(peer_addr, (char*) buff, std::min(size, len), can_overflow, prior);} \
-template<size_t size> bool FUNNAME(const typename Family::endpoint& peer_addr, \
-	char(&buff)[size], bool can_overflow = false, bool prior = false) {return FUNNAME(peer_addr, buff, size, can_overflow, prior);}
+template<size_t size> bool FUNNAME(const typename Family::endpoint& peer_addr, const char(&buff)[size], bool can_overflow = false, bool prior = false) \
+	{return FUNNAME(peer_addr, buff, size, can_overflow, prior);}
 
 #define UDP_SEND_MSG(FUNNAME, NATIVE) \
 template<typename T> ENABLE_IF_IS_CLASS(T, bool) \
@@ -976,7 +977,7 @@ sync_call_result FUNNAME(const char* pstr, size_t len, unsigned duration = 0, bo
 	{return FUNNAME(peer_addr, pstr, len, duration, can_overflow, prior);} \
 template<size_t size> sync_call_result FUNNAME(char(&buff)[size], size_t len, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
 	{return FUNNAME(peer_addr, buff, len, duration, can_overflow, prior);} \
-template<size_t size> sync_call_result FUNNAME(char(&buff)[size], unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+template<size_t size> sync_call_result FUNNAME(const char(&buff)[size], unsigned duration = 0, bool can_overflow = false, bool prior = false) \
 	{return FUNNAME(peer_addr, buff, size, duration, can_overflow, prior);} \
 sync_call_result FUNNAME(const typename Family::endpoint& peer_addr, \
 	const char* pstr, size_t len, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
@@ -985,7 +986,7 @@ template<size_t size> sync_call_result FUNNAME(const typename Family::endpoint& 
 	char(&buff)[size], size_t len, unsigned duration = 0, bool can_overflow = false, bool prior = false) \
 	{return FUNNAME(peer_addr, (char*) buff, std::min(size, len), duration, can_overflow, prior);} \
 template<size_t size> sync_call_result FUNNAME(const typename Family::endpoint& peer_addr, \
-	char(&buff)[size], unsigned duration = 0, bool can_overflow = false, bool prior = false) \
+	const char(&buff)[size], unsigned duration = 0, bool can_overflow = false, bool prior = false) \
 	{return FUNNAME(peer_addr, buff, size, duration, can_overflow, prior);}
 
 #define UDP_SYNC_SEND_MSG(FUNNAME, NATIVE) \

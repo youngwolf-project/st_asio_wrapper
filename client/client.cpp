@@ -187,7 +187,10 @@ int main(int argc, const char* argv[])
 	typename packer<>::container_type msg_can;
 	packer<>().pack_msg(as_tvalue(tts3), msg_can, false); //can forward s3 no matter 'native' is true or false
 	//
-	printf("[%s] [%s] [%s]\n", s1.data(), s2.data(), s3.data());
+	std::string s4 = "aaaaaaaaaa";
+	basic_buffer s5 = "bbbbbbbbbb";
+	client.send_msg(as_tvalue(s4), as_tvalue(s5)); //cannot forward s5 because of different data type
+	printf("[%s] [%s] [%s] [%s] [%.10s]\n", s1.data(), s2.data(), s3.data(), s4.data(), s5.data()); //basic_buffer will not append tailing \0 automatically
 	return 0;
 	*/
 	client.set_server_addr(port, ip);
