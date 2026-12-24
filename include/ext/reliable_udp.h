@@ -37,8 +37,8 @@ private:
 	typedef st_asio_wrapper::udp::reliable_socket_base<ST_ASIO_DEFAULT_PACKER, ST_ASIO_DEFAULT_UDP_UNPACKER, Matrix> super;
 
 public:
-	reliable_socket2(boost::asio::io_context& io_context_) : super(io_context_) {}
-	reliable_socket2(Matrix& matrix_) : super(matrix_) {}
+	reliable_socket2(boost::asio::io_context& io_context) : super(io_context) {}
+	reliable_socket2(Matrix& matrix) : super(matrix) {}
 };
 typedef st_asio_wrapper::udp::single_socket_service_base<reliable_socket> single_reliable_socket_service;
 typedef st_asio_wrapper::udp::multi_socket_service_base<reliable_socket> multi_reliable_socket_service;

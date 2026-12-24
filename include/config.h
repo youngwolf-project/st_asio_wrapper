@@ -697,7 +697,7 @@
  *
  * ENHANCEMENTS:
  * Support strict heartbeat sending, see macro ST_ASIO_ALWAYS_SEND_HEARTBEAT for more details.
- * Add socket_exist interface to i_matrix, it calls object_pool::exist to check the existence of a socket by an given id.
+ * Add socket_exist interface to i_matrix, it calls object_pool::exist to check the existence of a socket by a given id.
  * Add following 3 interfaces to i_unpacker as i_packer did (the default implementation is meaningless as i_packer, just satisfy compilers):
  *  virtual char* raw_data(msg_type& msg) const
  *  virtual const char* raw_data(msg_ctype& msg) const
@@ -914,14 +914,64 @@
  * Macro ST_ASIO_CAN_EMPTY_NOT_SAFE and ST_ASIO_ARBITRARY_SEND are removed, then your queue must provide 'is_empty' function.
  *
  * HIGHLIGHT:
+ * Make timer thread safe.
+ * Add demo callback to demonstrate the usage of callbacks.
  *
  * FIX:
+ * Fix CRT check, CPP lib check and target platform check.
+ * Fix warnings from make in MSYS2.
+ * Fix race condition (for ssl).
  *
  * ENHANCEMENTS:
+ * Make timer thread safe.
+ * Add demo callback to demonstrate the usage of callbacks.
+ * Add support of binding operation for Unix Domain Socket.
+ * Simplify the check of LP64 platform.
+ * Performance optimization (by constexpr if statement and reducing type erasure).
+ * Eliminate the delay of the first TCP connecting.
  *
  * DELETION:
  * Delete macro ST_ASIO_CAN_EMPTY_NOT_SAFE and ST_ASIO_ARBITRARY_SEND, then your queue must provide 'is_empty' function,
  *  see queue::is_empty in container.h for more details.
+ *
+ * REFACTORING:
+ *
+ * REPLACEMENTS:
+ *
+ * ===============================================================
+ * 2027.1.1		version 2.6.0
+ *
+ * SPECIAL ATTENTION (incompatible with old editions):
+ * The overload of direct_(sync_)send_msg that takes a container has been renamed to direct_(sync_)send_msgs.
+ * Please carefully use executor::track_async_call function, check the comments in executor.h for more details,
+ *  object_pool is derived from executor, and the st_asio_wrapper::socket if ST_ASIO_DELAY_CLOSE is > 0
+ * If you want to forward a message to st_asio_wrapper, now you must wrap it as a tvalue instead of just an lvalue as before.
+ * Interface i_packer been changed from:
+ *  virtual bool pack_msg(msg_type& msg, container_type& msg_can);
+ *  virtual bool pack_msg(msg_type& msg1, msg_type& msg2, container_type& msg_can);
+ *  virtual bool pack_msg(container_type& in, container_type& out);
+ * to:
+ *  virtual bool pack_msg(container_type& in_out, bool native = false); //parameter native is added, please note.
+ *
+ * HIGHLIGHT:
+ * Support fixed size arrays in (sync_)(safe_)send_(native_)msg, (safe_)broadcast_(native_)msg series functions.
+ * Supplement many overloads to direct_(sync_)send_msg(s), (sync_)(safe_)send_(native_)msg, (safe_)broadcast_(native_)msg series functions,
+ *  now any object that provides functions 'const char* data() const', 'size_t size() const' and 'bool empty() const' can be used in the latter
+ *  two series functions, it can also be used in direct_(sync_)send_msg(s) if its type is msg_type (defined by your packer) or your msg_type 
+ *  can be constructed by '(const char*, size_t)', but the latter will done by memory replicaton, please note.
+ *  if your msg already packed in an object, try to send it via direct_(sync_)send_msg(s), if compilation error occur, use
+ *  (sync_)(safe_)send_native_msg or (safe_)broadcast_native_msg series functions, but your msg will be copied into ascs, please note.
+ *
+ * FIX:
+ * Fix core dump if i_service destruct without call stop_service for it.
+ *
+ * ENHANCEMENTS:
+ * Introduce struct tvalue and helper function as_tvalue, if you want to forward a message to st_asio_wrapper, now you must wrap it as a tvalue
+ *  instead of just an lvalue as before.
+ * Reduce type erasure (performance optimization).
+ * Avoid timer handler replication.
+ *
+ * DELETION:
  *
  * REFACTORING:
  *
@@ -936,8 +986,12 @@
 # pragma once
 #endif // defined(_MSC_VER) && (_MSC_VER >= 1200)
 
-#define ST_ASIO_VER		20500	//[x]xyyzz -> [x]x.[y]y.[z]z
-#define ST_ASIO_VERSION	"2.5.0"
+#include <boost/asio.hpp>
+#include <boost/version.hpp>
+#include <boost/static_assert.hpp>
+
+#define ST_ASIO_VER		20600	//[x]xyyzz -> [x]x.[y]y.[z]z
+#define ST_ASIO_VERSION	"2.6.0"
 
 //#define ST_ASIO_HIDE_WARNINGS
 
@@ -1007,14 +1061,15 @@
 #endif
 
 #if _MSVC_LANG > 201402L || (defined(__cpp_if_constexpr) && __cpp_if_constexpr >= 201606L)
+	#define HAS_CONSTEXPR_IF
+#endif
+#ifdef HAS_CONSTEXPR_IF
 	#define constexpr_if if constexpr
 #else
 	#define constexpr_if if
 #endif
 
-#if BOOST_VERSION < 104900
-	#error st_asio_wrapper only support boost 1.49 or higher.
-#elif BOOST_VERSION < 106000
+#if BOOST_VERSION < 106000
 	namespace boost {namespace placeholders {using ::_1; using ::_2; using ::_3;}}
 #endif
 
@@ -1034,6 +1089,7 @@
 #else
 	#define make_strand_handler(S, F) boost::asio::bind_executor(S, F)
 #endif
+BOOST_STATIC_ASSERT_MSG(BOOST_VERSION >= 104900, "st_asio_wrapper only support boost 1.49 or higher.");
 //boost and compiler check
 
 //configurations
@@ -1043,9 +1099,8 @@
 #endif
 #ifndef ST_ASIO_SERVER_PORT
 #define ST_ASIO_SERVER_PORT			5051
-#elif ST_ASIO_SERVER_PORT <= 0
-	#error server port must be bigger than zero.
 #endif
+BOOST_STATIC_ASSERT_MSG(ST_ASIO_SERVER_PORT > 0, "server port must be bigger than zero.");
 
 #ifdef ST_ASIO_MAX_MSG_NUM
 	#ifdef _MSC_VER
@@ -1058,16 +1113,14 @@
 //send buffer's maximum size (bytes), it will be expanded dynamically (not fixed) within this range.
 #ifndef ST_ASIO_MAX_SEND_BUF
 #define ST_ASIO_MAX_SEND_BUF		(1024 * 1024) //1M, 1048576
-#elif ST_ASIO_MAX_SEND_BUF <= 0
-	#error message capacity must be bigger than zero.
 #endif
+BOOST_STATIC_ASSERT_MSG(ST_ASIO_MAX_SEND_BUF > 0, "send buffer capacity must be bigger than zero.");
 
 //recv buffer's maximum size (bytes), it will be expanded dynamically (not fixed) within this range.
 #ifndef ST_ASIO_MAX_RECV_BUF
 #define ST_ASIO_MAX_RECV_BUF		(1024 * 1024) //1M, 1048576
-#elif ST_ASIO_MAX_RECV_BUF <= 0
-	#error message capacity must be bigger than zero.
 #endif
+BOOST_STATIC_ASSERT_MSG(ST_ASIO_MAX_RECV_BUF > 0, "recv buffer capacity must be bigger than zero.");
 
 //the message mode for websocket, true - binary mode (default), false - text mode
 #ifndef ST_ASIO_WEBSOCKET_BINARY
@@ -1112,9 +1165,8 @@
 //or been interrupted (of course, this mechanism will slightly impact performance).
 #ifndef ST_ASIO_DELAY_CLOSE
 #define ST_ASIO_DELAY_CLOSE	0 //seconds, guarantee 100% safety when reusing or freeing socket objects
-#elif ST_ASIO_DELAY_CLOSE < 0
-	#error delay close duration must be bigger than or equal to zero.
 #endif
+BOOST_STATIC_ASSERT_MSG(ST_ASIO_DELAY_CLOSE >= 0, "delay close duration must be bigger than or equal to zero.");
 
 //full statistic include time consumption, or only numerable informations will be gathered
 //#define ST_ASIO_FULL_STATISTIC
@@ -1138,9 +1190,8 @@
 //max number of objects object_pool can hold.
 #ifndef ST_ASIO_MAX_OBJECT_NUM
 #define ST_ASIO_MAX_OBJECT_NUM	4096
-#elif ST_ASIO_MAX_OBJECT_NUM <= 0
-	#error object capacity must be bigger than zero.
 #endif
+BOOST_STATIC_ASSERT_MSG(ST_ASIO_MAX_OBJECT_NUM > 0, "object capacity must be bigger than zero.");
 
 //if defined, objects will never be freed, but remain in object_pool waiting for reuse.
 //#define ST_ASIO_REUSE_OBJECT
@@ -1166,9 +1217,8 @@
 #if !defined(ST_ASIO_REUSE_OBJECT) && !defined(ST_ASIO_RESTORE_OBJECT)
 	#ifndef ST_ASIO_FREE_OBJECT_INTERVAL
 	#define ST_ASIO_FREE_OBJECT_INTERVAL	60 //seconds
-	#elif ST_ASIO_FREE_OBJECT_INTERVAL <= 0
-		#error free object interval must be bigger than zero.
 	#endif
+	BOOST_STATIC_ASSERT_MSG(ST_ASIO_FREE_OBJECT_INTERVAL > 0, "free object interval must be bigger than zero.");
 #endif
 
 //define ST_ASIO_CLEAR_OBJECT_INTERVAL macro to let object_pool invoke clear_obsoleted_object() automatically and periodically
@@ -1176,8 +1226,8 @@
 //is recommended for long-term connection system, but for short-term connection system, you are recommended to open this feature.
 //you must define this macro as a value, not just define it, the value means the interval, unit is second
 //#define ST_ASIO_CLEAR_OBJECT_INTERVAL		60 //seconds
-#if defined(ST_ASIO_CLEAR_OBJECT_INTERVAL) && ST_ASIO_CLEAR_OBJECT_INTERVAL <= 0
-	#error clear object interval must be bigger than zero.
+#ifdef ST_ASIO_CLEAR_OBJECT_INTERVAL
+	BOOST_STATIC_ASSERT_MSG(ST_ASIO_CLEAR_OBJECT_INTERVAL > 0, "clear object interval must be bigger than zero.");
 #endif
 
 //IO thread number
@@ -1185,16 +1235,14 @@
 //keep big enough, no empirical value I can suggest, you must try to find it out in your own environment
 #ifndef ST_ASIO_SERVICE_THREAD_NUM
 #define ST_ASIO_SERVICE_THREAD_NUM	8
-#elif ST_ASIO_SERVICE_THREAD_NUM <= 0
-	#error service thread number be bigger than zero.
 #endif
+	BOOST_STATIC_ASSERT_MSG(ST_ASIO_SERVICE_THREAD_NUM > 0, "service thread number be bigger than zero.");
 
 //graceful shutdown must finish within this duration, otherwise, socket will be forcedly shut down.
 #ifndef ST_ASIO_GRACEFUL_SHUTDOWN_MAX_DURATION
 #define ST_ASIO_GRACEFUL_SHUTDOWN_MAX_DURATION	5 //seconds
-#elif ST_ASIO_GRACEFUL_SHUTDOWN_MAX_DURATION <= 0
-	#error graceful shutdown duration must be bigger than zero.
 #endif
+	BOOST_STATIC_ASSERT_MSG(ST_ASIO_GRACEFUL_SHUTDOWN_MAX_DURATION > 0, "graceful shutdown duration must be bigger than zero.");
 
 //if connecting (or reconnecting) failed, delay how much milliseconds before reconnecting, negative value means stop reconnecting,
 //you can also rewrite tcp::client_socket_base::prepare_reconnect(), and return a negative value.
@@ -1224,9 +1272,8 @@
 //even creating server socket is very cheap, augmenting this macro can speed up connection accepting especially when many connecting request flood in.
 #ifndef ST_ASIO_ASYNC_ACCEPT_NUM
 #define ST_ASIO_ASYNC_ACCEPT_NUM	16
-#elif ST_ASIO_SERVER_PORT <= 0
-	#error async accept number must be bigger than zero.
 #endif
+BOOST_STATIC_ASSERT_MSG(ST_ASIO_ASYNC_ACCEPT_NUM > 0, "async accept number must be bigger than zero.");
 
 //in server_base::set_server_addr and set_local_addr, if the IP is empty, ST_ASIO_(TCP/UDP)_DEFAULT_IP_VERSION will define the IP version,
 // or the IP version will be deduced by the IP address.
@@ -1245,9 +1292,8 @@
 //max value that ikcpcb::nsnd_que can get to, then st_asio_wrapper will suspend message sending (congestion control).
 #ifndef ST_ASIO_RELIABLE_UDP_NSND_QUE
 #define ST_ASIO_RELIABLE_UDP_NSND_QUE 1024
-#elif ST_ASIO_RELIABLE_UDP_NSND_QUE < 0
-	#error kcp send queue must be bigger than or equal to zero.
 #endif
+BOOST_STATIC_ASSERT_MSG(ST_ASIO_RELIABLE_UDP_NSND_QUE >= 0, "kcp send queue must be bigger than or equal to zero.");
 
 //close port reuse
 //#define ST_ASIO_NOT_REUSE_ADDRESS
@@ -1288,9 +1334,8 @@
 
 #ifndef ST_ASIO_HEARTBEAT_MAX_ABSENCE
 #define ST_ASIO_HEARTBEAT_MAX_ABSENCE	3 //times of ST_ASIO_HEARTBEAT_INTERVAL
-#elif ST_ASIO_HEARTBEAT_MAX_ABSENCE <= 0
-	#error heartbeat absence must be bigger than zero.
 #endif
+BOOST_STATIC_ASSERT_MSG(ST_ASIO_HEARTBEAT_MAX_ABSENCE > 0, "heartbeat absence must be bigger than zero.");
 //if no any messages (include heartbeat) been received within ST_ASIO_HEARTBEAT_INTERVAL * ST_ASIO_HEARTBEAT_MAX_ABSENCE second(s), shut down the link.
 
 //#define ST_ASIO_ALWAYS_SEND_HEARTBEAT
@@ -1304,9 +1349,8 @@
 
 #ifndef ST_ASIO_MSG_RESUMING_INTERVAL
 #define ST_ASIO_MSG_RESUMING_INTERVAL	50 //milliseconds
-#elif ST_ASIO_MSG_RESUMING_INTERVAL < 0
-	#error the interval of msg resuming must be bigger than or equal to zero.
 #endif
+BOOST_STATIC_ASSERT_MSG(ST_ASIO_MSG_RESUMING_INTERVAL >= 0, "the interval of msg resuming must be bigger than or equal to zero.");
 //msg receiving
 //if receiving buffer is overflow, message receiving will stop and resume after the buffer becomes available,
 //this is the interval of receiving buffer checking.
@@ -1314,9 +1358,8 @@
 
 #ifndef ST_ASIO_MSG_HANDLING_INTERVAL
 #define ST_ASIO_MSG_HANDLING_INTERVAL	50 //milliseconds
-#elif ST_ASIO_MSG_HANDLING_INTERVAL < 0
-	#error the interval of msg handling must be bigger than or equal to zero.
 #endif
+BOOST_STATIC_ASSERT_MSG(ST_ASIO_MSG_HANDLING_INTERVAL >= 0, "the interval of msg handling must be bigger than or equal to zero.");
 //msg handling
 //call on_msg_handle, if failed, retry it after ST_ASIO_MSG_HANDLING_INTERVAL milliseconds later.
 //this value can be changed via st_asio_wrapper::socket::msg_handling_interval(size_t) at runtime.

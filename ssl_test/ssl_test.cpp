@@ -57,7 +57,7 @@ int main(int argc, const char* argv[])
 /*
 	//method #2
 	//to use single_client, we must construct ssl context first.
-	boost::shared_ptr<boost::asio::ssl::context> ctx = boost::make_shared<boost::asio::ssl::context>(boost::asio::ssl::context::sslv23_client);
+	BOOST_AUTO(ctx, boost::make_shared<boost::asio::ssl::context>(boost::asio::ssl::context::sslv23_client));
 	ctx->set_options(boost::asio::ssl::context::default_workarounds | boost::asio::ssl::context::no_sslv2 | boost::asio::ssl::context::single_dh_use);
 	ctx->set_verify_mode(boost::asio::ssl::context::verify_peer | boost::asio::ssl::context::verify_fail_if_no_peer_cert);
 	ctx->load_verify_file("certs/server.crt");

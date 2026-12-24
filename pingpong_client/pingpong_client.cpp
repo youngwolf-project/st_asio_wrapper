@@ -37,7 +37,7 @@ atomic<unsigned short> completed_session_num;
 class echo_socket : public client_socket
 {
 public:
-	echo_socket(i_matrix& matrix_) : client_socket(matrix_) {}
+	echo_socket(i_matrix& matrix) : client_socket(matrix) {}
 
 	void begin(size_t msg_num, const char* msg, size_t msg_len)
 	{
@@ -72,7 +72,7 @@ protected:
 	{
 		send_bytes += msg.size();
 		if (send_bytes < total_bytes)
-			direct_send_msg(msg, true);
+			direct_send_msg(as_tvalue(msg), true);
 	}
 
 private:
@@ -97,7 +97,7 @@ private:
 				begin_time.stop();
 		}
 		else
-			direct_send_msg(msg, true);
+			direct_send_msg(as_tvalue(msg), true);
 		//if the type of out_msg_type and in_msg_type are not identical, the compilation will fail, then you should use send_native_msg instead.
 	}
 #endif

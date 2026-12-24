@@ -32,12 +32,8 @@ namespace st_asio_wrapper { namespace ext { namespace callbacks {
 #define call_cb_2_combine(super, fun, p1, p2) {bool re = cb_##fun.first ? cb_##fun.first(this, p1, p2) : true; if (re && !cb_##fun.second) re = super::fun(p1, p2); return re;}
 
 #define register_cb(fun, init) template<typename CallBack> \
-void register_##fun(const CallBack& cb, bool pass_on = init) {cb_##fun = std::make_pair(cb, !pass_on);} \
-void register_##fun(fo_##fun* cb, bool pass_on = init)
-
-#define register_cb_1(fun, init) register_cb(fun, init) {register_##fun(boost::bind(cb, boost::placeholders::_1), pass_on);}
-#define register_cb_2(fun, init) register_cb(fun, init) {register_##fun(boost::bind(cb, boost::placeholders::_1, boost::placeholders::_2), pass_on);}
-#define register_cb_3(fun, init) register_cb(fun, init) {register_##fun(boost::bind(cb, boost::placeholders::_1, boost::placeholders::_2, boost::placeholders::_3), pass_on);}
+inline void register_##fun(const CallBack& cb, bool pass_on = init) {cb_##fun.first = cb; cb_##fun.second = !pass_on;} \
+inline void register_##fun(fo_##fun* cb, bool pass_on = init) {cb_##fun.first = cb; cb_##fun.second = !pass_on;}
 
 template<typename Socket> class g_socket : public Socket //udp socket will use g_socket only
 {
@@ -77,28 +73,28 @@ public:
 	template<typename Arg> g_socket(Arg& arg) : Socket(arg) {}
 	template<typename Arg1, typename Arg2> g_socket(Arg1& arg1, Arg2& arg2) : Socket(arg1, arg2) {}
 
-	register_cb_1(obsoleted, true)
-	register_cb_1(is_ready, true)
-	register_cb_1(send_heartbeat, false)
-	register_cb_1(reset, true)
-	register_cb_1(on_heartbeat_error, true)
-	register_cb_3(on_send_error, true)
-	register_cb_2(on_recv_error, true)
-	register_cb_1(on_close, true)
-	register_cb_1(after_close, true)
+	register_cb(obsoleted, true)
+	register_cb(is_ready, true)
+	register_cb(send_heartbeat, false)
+	register_cb(reset, true)
+	register_cb(on_heartbeat_error, true)
+	register_cb(on_send_error, true)
+	register_cb(on_recv_error, true)
+	register_cb(on_close, true)
+	register_cb(after_close, true)
 #ifdef ST_ASIO_SYNC_DISPATCH
-	register_cb_2(on_msg, false)
+	register_cb(on_msg, false)
 #endif
-	register_cb_2(on_msg_handle, false)
+	register_cb(on_msg_handle, false)
 #ifdef ST_ASIO_WANT_MSG_SEND_NOTIFY
-	register_cb_2(on_msg_send, false)
+	register_cb(on_msg_send, false)
 #endif
 #ifdef ST_ASIO_WANT_ALL_MSG_SEND_NOTIFY
-	register_cb_2(on_all_msg_send, false)
+	register_cb(on_all_msg_send, false)
 #endif
 #ifdef ST_ASIO_SHRINK_SEND_BUFFER
-	register_cb_2(calc_shrink_size, false)
-	register_cb_2(on_msg_discard, false)
+	register_cb(calc_shrink_size, false)
+	register_cb(on_msg_discard, false)
 #endif
 
 public:
@@ -174,9 +170,9 @@ public:
 	template<typename Arg> tcp_socket(Arg& arg) : g_socket<Socket>(arg) {}
 	template<typename Arg1, typename Arg2> tcp_socket(Arg1& arg1, Arg2& arg2) : g_socket<Socket>(arg1, arg2) {}
 
-	register_cb_1(on_connect, false)
-	register_cb_1(on_unpack_error, true)
-	register_cb_1(on_async_shutdown_error, true)
+	register_cb(on_connect, false)
+	register_cb(on_unpack_error, true)
+	register_cb(on_async_shutdown_error, true)
 
 private:
 	call_cb_void(Socket, on_connect)
@@ -198,7 +194,7 @@ public:
 	template<typename Arg> c_socket(Arg& arg) : tcp_socket<Socket>(arg) {}
 	template<typename Arg1, typename Arg2> c_socket(Arg1& arg1, Arg2& arg2) : tcp_socket<Socket>(arg1, arg2) {}
 
-	register_cb_2(prepare_reconnect, false)
+	register_cb(prepare_reconnect, false)
 
 private:
 	virtual int prepare_reconnect(const boost::system::error_code& ec) call_cb_1_return(Socket, int, prepare_reconnect, ec)
@@ -216,7 +212,7 @@ public:
 	template<typename Arg> s_socket(Arg& arg) : tcp_socket<Socket>(arg) {}
 	template<typename Arg1, typename Arg2> s_socket(Arg1& arg1, Arg2& arg2) : tcp_socket<Socket>(arg1, arg2) {}
 
-	register_cb_2(take_over, false)
+	register_cb(take_over, false)
 
 public:
 	virtual void take_over(boost::shared_ptr<typename Socket::type_of_object_restore> socket_ptr) call_cb_1_void(Socket, take_over, socket_ptr)
@@ -237,10 +233,10 @@ public:
 	template<typename Arg> server(Arg& arg) : Server(arg) {}
 	template<typename Arg1, typename Arg2> server(Arg1& arg1, Arg2& arg2) : Server(arg1, arg2) {}
 
-	register_cb_1(async_accept_num, false)
-	register_cb_1(start_next_accept, true)
-	register_cb_2(on_accept, true)
-	register_cb_3(on_accept_error, true)
+	register_cb(async_accept_num, false)
+	register_cb(start_next_accept, true)
+	register_cb(on_accept, true)
+	register_cb(on_accept_error, true)
 
 private:
 	call_cb_return(Server, int, async_accept_num)
@@ -264,7 +260,7 @@ public:
 	template<typename Arg> object_pool(Arg& arg) : ObjectPool(arg) {}
 	template<typename Arg1, typename Arg2> object_pool(Arg1& arg1, Arg2& arg2) : ObjectPool(arg1, arg2) {}
 
-	register_cb_2(on_create, false)
+	register_cb(on_create, false)
 
 protected:
 	~object_pool() {}

@@ -36,8 +36,8 @@ private:
 	typedef st_asio_wrapper::ssl::client_socket_base<ST_ASIO_DEFAULT_PACKER, ST_ASIO_DEFAULT_UNPACKER, Matrix> super;
 
 public:
-	client_socket2(boost::asio::io_context& io_context_, boost::asio::ssl::context& ctx_) : super(io_context_, ctx_) {}
-	client_socket2(Matrix& matrix_, boost::asio::ssl::context& ctx_) : super(matrix_, ctx_) {}
+	client_socket2(boost::asio::io_context& io_context, boost::asio::ssl::context& ctx) : super(io_context, ctx) {}
+	client_socket2(Matrix& matrix, boost::asio::ssl::context& ctx) : super(matrix, ctx) {}
 };
 typedef client_socket connector;
 typedef st_asio_wrapper::ssl::single_client_base<client_socket> single_client;

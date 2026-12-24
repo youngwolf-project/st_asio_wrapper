@@ -64,12 +64,12 @@ private:
 template<typename Packer, typename Unpacker, typename Matrix = i_matrix,
 	template<typename> class InQueue = ST_ASIO_INPUT_QUEUE, template<typename> class InContainer = ST_ASIO_INPUT_CONTAINER,
 	template<typename> class OutQueue = ST_ASIO_OUTPUT_QUEUE, template<typename> class OutContainer = ST_ASIO_OUTPUT_CONTAINER>
-class client_socket_base : public socket<websocket::client_socket_base<Packer, Unpacker, Matrix, boost::beast::ssl_stream<boost::beast::tcp_stream>, lowest_layer_getter,
-	InQueue, InContainer, OutQueue, OutContainer>>
+class client_socket_base : public socket<websocket::client_socket_base<Packer, Unpacker, Matrix, boost::beast::ssl_stream<boost::beast::tcp_stream>,
+	lowest_layer_getter, InQueue, InContainer, OutQueue, OutContainer>>
 {
 private:
-	typedef socket<websocket::client_socket_base<Packer, Unpacker, Matrix, boost::beast::ssl_stream<boost::beast::tcp_stream>, lowest_layer_getter,
-		InQueue, InContainer, OutQueue, OutContainer>> super;
+	typedef socket<websocket::client_socket_base<Packer, Unpacker, Matrix, boost::beast::ssl_stream<boost::beast::tcp_stream>,
+		lowest_layer_getter, InQueue, InContainer, OutQueue, OutContainer>> super;
 
 public:
 	using super::super;
@@ -102,7 +102,7 @@ private:
 
 		// Perform the SSL handshake
 		this->next_layer().next_layer().async_handshake(boost::asio::ssl::stream_base::client,
-			this->track_async_call_error([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
+			this->track_async_call([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
 	}
 
 	void handle_handshake(const boost::system::error_code& ec)
@@ -115,12 +115,12 @@ private:
 template<typename Packer, typename Unpacker, typename Server = tcp::i_server,
 	template<typename> class InQueue = ST_ASIO_INPUT_QUEUE, template<typename> class InContainer = ST_ASIO_INPUT_CONTAINER,
 	template<typename> class OutQueue = ST_ASIO_OUTPUT_QUEUE, template<typename> class OutContainer = ST_ASIO_OUTPUT_CONTAINER>
-class server_socket_base : public socket<websocket::server_socket_base<Packer, Unpacker, Server, boost::beast::ssl_stream<boost::beast::tcp_stream>, lowest_layer_getter,
-	InQueue, InContainer, OutQueue, OutContainer>>
+class server_socket_base : public socket<websocket::server_socket_base<Packer, Unpacker, Server, boost::beast::ssl_stream<boost::beast::tcp_stream>,
+	lowest_layer_getter, InQueue, InContainer, OutQueue, OutContainer>>
 {
 private:
-	typedef socket<websocket::server_socket_base<Packer, Unpacker, Server, boost::beast::ssl_stream<boost::beast::tcp_stream>, lowest_layer_getter,
-		InQueue, InContainer, OutQueue, OutContainer>> super;
+	typedef socket<websocket::server_socket_base<Packer, Unpacker, Server, boost::beast::ssl_stream<boost::beast::tcp_stream>,
+		lowest_layer_getter, InQueue, InContainer, OutQueue, OutContainer>> super;
 
 public:
 	using super::super;
@@ -139,7 +139,7 @@ protected:
 #endif
 		// Perform the SSL handshake
 		this->next_layer().next_layer().async_handshake(boost::asio::ssl::stream_base::server,
-			this->track_async_call_error([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
+			this->track_async_call([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
 		return true;
 	}
 

@@ -40,8 +40,8 @@ private:
 	typedef st_asio_wrapper::tcp::client_socket_base<ST_ASIO_DEFAULT_PACKER, ST_ASIO_DEFAULT_UNPACKER, Matrix> super;
 
 public:
-	client_socket2(boost::asio::io_context& io_context_) : super(io_context_) {}
-	client_socket2(Matrix& matrix_) : super(matrix_) {}
+	client_socket2(boost::asio::io_context& io_context) : super(io_context) {}
+	client_socket2(Matrix& matrix) : super(matrix) {}
 };
 typedef client_socket connector;
 typedef st_asio_wrapper::tcp::single_client_base<client_socket> single_client;
@@ -88,8 +88,8 @@ private:
 	typedef st_asio_wrapper::tcp::unix_client_socket_base<ST_ASIO_DEFAULT_PACKER, ST_ASIO_DEFAULT_UNPACKER, Matrix> super;
 
 public:
-	unix_client_socket2(boost::asio::io_context& io_context_) : super(io_context_) {}
-	unix_client_socket2(Matrix& matrix_) : super(matrix_) {}
+	unix_client_socket2(boost::asio::io_context& io_context) : super(io_context) {}
+	unix_client_socket2(Matrix& matrix) : super(matrix) {}
 };
 typedef st_asio_wrapper::tcp::single_client_base<unix_client_socket> unix_single_client;
 typedef st_asio_wrapper::tcp::multi_client_base<unix_client_socket> unix_multi_client;
@@ -129,8 +129,8 @@ namespace socks4 {
 		typedef st_asio_wrapper::tcp::proxy::socks4::client_socket_base<ST_ASIO_DEFAULT_PACKER, ST_ASIO_DEFAULT_UNPACKER, Matrix> super;
 
 	public:
-		client_socket2(boost::asio::io_context& io_context_) : super(io_context_) {}
-		client_socket2(Matrix& matrix_) : super(matrix_) {}
+		client_socket2(boost::asio::io_context& io_context) : super(io_context) {}
+		client_socket2(Matrix& matrix) : super(matrix) {}
 	};
 	typedef client_socket connector;
 	typedef st_asio_wrapper::tcp::single_client_base<client_socket> single_client;
@@ -148,8 +148,8 @@ namespace socks5 {
 		typedef st_asio_wrapper::tcp::proxy::socks5::client_socket_base<ST_ASIO_DEFAULT_PACKER, ST_ASIO_DEFAULT_UNPACKER, Matrix> super;
 
 	public:
-		client_socket2(boost::asio::io_context& io_context_) : super(io_context_) {}
-		client_socket2(Matrix& matrix_) : super(matrix_) {}
+		client_socket2(boost::asio::io_context& io_context) : super(io_context) {}
+		client_socket2(Matrix& matrix) : super(matrix) {}
 	};
 	typedef client_socket connector;
 	typedef st_asio_wrapper::tcp::single_client_base<client_socket> single_client;

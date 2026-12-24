@@ -101,7 +101,7 @@ protected:
 		//if (boost::asio::error::operation_not_supported == ec)
 		//	this->next_layer().lowest_layer().close(ec);
 		this->next_layer().async_close(boost::beast::websocket::close_code::normal,
-			this->track_async_call_error([this](const boost::system::error_code& ec) {this->show_error_info(ec, "websocket link", "async shutdown failed");}));
+			this->track_async_call([this](const boost::system::error_code& ec) {this->show_error_info(ec, "websocket link", "async shutdown failed");}));
 	}
 };
 
@@ -114,7 +114,8 @@ class client_socket_base : public socket<tcp::client_socket_base<Packer, Unpacke
 	InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>>
 {
 private:
-	typedef socket<tcp::client_socket_base<Packer, Unpacker, Matrix, stream<Socket, LowestLayerGetter>, InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>> super;
+	typedef socket<tcp::client_socket_base<Packer, Unpacker, Matrix, stream<Socket, LowestLayerGetter>,
+		InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>> super;
 
 public:
 	using super::super;
@@ -126,7 +127,7 @@ public:
 	void force_shutdown(bool reconnect = false) {graceful_shutdown(reconnect);}
 	void graceful_shutdown(bool reconnect = false)
 	{
-		this->dispatch_in_io_strand([this, reconnect]() {
+		this->defer_in_io_strand([this, reconnect]() {
 			if (!this->is_ready())
 				return super::force_shutdown(reconnect);
 
@@ -163,7 +164,7 @@ protected:
 		// See https://tools.ietf.org/html/rfc7230#section-5.4
 		// Perform the websocket handshake
 		this->next_layer().async_handshake(this->endpoint_to_string(this->get_server_addr()), "/",
-			this->track_async_call_error([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
+			this->track_async_call([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
 	}
 
 private:
@@ -185,7 +186,8 @@ class server_socket_base : public socket<tcp::server_socket_base<Packer, Unpacke
 	InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>>
 {
 private:
-	typedef socket<tcp::server_socket_base<Packer, Unpacker, Server, stream<Socket, LowestLayerGetter>, InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>> super;
+	typedef socket<tcp::server_socket_base<Packer, Unpacker, Server, stream<Socket, LowestLayerGetter>,
+		InQueue, InContainer, OutQueue, OutContainer, ReaderWriter>> super;
 
 public:
 	using super::super;
@@ -195,7 +197,7 @@ public:
 
 	void disconnect() {force_shutdown();}
 	void force_shutdown() {graceful_shutdown();}
-	void graceful_shutdown() {this->dispatch_in_io_strand([this]() {if (this->is_ready()) shutdown_websocket(); else super::force_shutdown();});}
+	void graceful_shutdown() {this->defer_in_io_strand([this]() {if (this->is_ready()) shutdown_websocket(); else super::force_shutdown();});}
 
 protected:
 	virtual bool do_start() //intercept tcp::server_socket_base::do_start (to add handshake)
@@ -212,11 +214,12 @@ protected:
 		}));
 #endif
 		// Accept the websocket handshake
-		this->next_layer().async_accept(this->track_async_call_error([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
+		this->next_layer().async_accept(this->track_async_call([this](const boost::system::error_code& ec) {handle_handshake(ec);}));
 		return true;
 	}
 
-	virtual void on_unpack_error() {unified_out::info_out(ST_ASIO_LLF " can not unpack msg.", this->id()); this->unpacker()->dump_left_data(); this->force_shutdown();}
+	virtual void on_unpack_error()
+		{unified_out::info_out(ST_ASIO_LLF " can not unpack msg.", this->id()); this->unpacker()->dump_left_data(); this->force_shutdown();}
 
 private:
 	void handle_handshake(const boost::system::error_code& ec)

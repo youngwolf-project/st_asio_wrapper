@@ -26,8 +26,8 @@ private:
 	typedef client_socket_base<Packer, Unpacker, Matrix, InQueue, InContainer, OutQueue, OutContainer> super;
 
 public:
-	connector_base(boost::asio::io_context& io_context_, boost::asio::ssl::context& ctx) : super(io_context_, ctx) {}
-	connector_base(Matrix& matrix_, boost::asio::ssl::context& ctx) : super(matrix_, ctx) {}
+	connector_base(boost::asio::io_context& io_context, boost::asio::ssl::context& ctx) : super(io_context, ctx) {}
+	connector_base(Matrix& matrix, boost::asio::ssl::context& ctx) : super(matrix, ctx) {}
 };
 
 template<typename Socket, typename Pool = object_pool<Socket> > class client_base : public multi_client_base<Socket, Pool>

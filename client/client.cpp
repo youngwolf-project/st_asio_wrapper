@@ -23,9 +23,9 @@
 
 //demonstrate how to use custom log system:
 //use your own code to replace the following all_out_helper2 macros, then you can record logs according to your wishes.
-//custom log should be defined(or included) before including any st_asio_wrapper header files except base.h
+//custom log should be defined(or included) before including any st_asio_wrapper header files except config.h and log.h
 //notice: please don't forget to define the ST_ASIO_CUSTOM_LOG macro.
-#include "../include/base.h"
+#include "../include/log.h"
 using namespace st_asio_wrapper;
 
 class unified_out
@@ -57,13 +57,13 @@ using namespace st_asio_wrapper::ext::tcp::proxy;
 class short_client : public st_asio_wrapper::tcp::multi_client_base<callbacks::c_socket<socks4::client_socket> >
 {
 public:
-	short_client(service_pump& service_pump_) : multi_client_base<callbacks::c_socket<socks4::client_socket> >(service_pump_) {set_server_addr(ST_ASIO_SERVER_PORT);}
+	short_client(service_pump& service_pump_) : multi_client_base(service_pump_) {set_server_addr(ST_ASIO_SERVER_PORT);}
 
 	void set_server_addr(unsigned short _port, const std::string& _ip = ST_ASIO_SERVER_IP) {port = _port; ip = _ip;}
 	bool send_msg(const std::string& msg) {return send_msg(msg, port, ip);}
-	bool send_msg(std::string& msg) {return send_msg(msg, port, ip);}
-	bool send_msg(const std::string& msg, unsigned short port, const std::string& ip) {std::string xvalue(msg); return send_msg(xvalue, port, ip);}
-	bool send_msg(std::string& msg, unsigned short port, const std::string& ip)
+	bool send_msg(const tvalue<std::string>& msg) {return send_msg(msg, port, ip);}
+	bool send_msg(const std::string& msg, unsigned short port, const std::string& ip) {std::string xvalue(msg); return send_msg(as_tvalue(xvalue), port, ip);}
+	bool send_msg(const tvalue<std::string>& msg, unsigned short port, const std::string& ip)
 	{
 		BOOST_AUTO(socket_ptr, add_socket(port, ip));
 		if (!socket_ptr)
@@ -92,9 +92,9 @@ public:
 
 	void set_server_addr(unsigned short _port, const std::string& _ip = ST_ASIO_SERVER_IP) {port = _port; ip = _ip;}
 	bool send_msg(const std::string& msg) {return send_msg(msg, port, ip);}
-	bool send_msg(std::string& msg) {return send_msg(msg, port, ip);}
-	bool send_msg(const std::string& msg, unsigned short port, const std::string& ip) {std::string xvalue(msg); return send_msg(xvalue, port, ip);}
-	bool send_msg(std::string& msg, unsigned short port, const std::string& ip)
+	bool send_msg(const tvalue<std::string>& msg) {return send_msg(msg, port, ip);}
+	bool send_msg(const std::string& msg, unsigned short port, const std::string& ip) {std::string xvalue(msg); return send_msg(as_tvalue(xvalue), port, ip);}
+	bool send_msg(const tvalue<std::string>& msg, unsigned short port, const std::string& ip)
 	{
 		BOOST_AUTO(socket_ptr, add_socket(port, ip));
 		if (!socket_ptr)
@@ -133,6 +133,7 @@ void sync_recv_thread(client_socket& client)
 	puts("sync recv end.");
 }
 
+//#include <boost/container/list.hpp>
 int main(int argc, const char* argv[])
 {
 	printf("usage: %s [<port=%d> [ip=%s]]\n", argv[0], ST_ASIO_SERVER_PORT + 100, ST_ASIO_SERVER_IP);
@@ -144,7 +145,7 @@ int main(int argc, const char* argv[])
 	//demonstrate how to use single_service_pump
 	single_service_pump<socks5::single_client> client;
 	//single_service_pump also is a service_pump, this let us control client2 via client
-	short_client client2(client); //without single_client, we need to define ST_ASIO_AVOID_AUTO_STOP_SERVICE macro to forbid service_pump stopping services automatically
+	short_client client2(client); //without single_client, we need to define ST_ASIO_AVOID_AUTO_STOP_SERVICE to avoid service_pump stopping services automatically
 	//method 2
 	/*
 	//close reconnection mechanism, 2 approaches
@@ -161,7 +162,56 @@ int main(int argc, const char* argv[])
 		port = (unsigned short) atoi(argv[1]);
 	if (argc > 2)
 		ip = argv[2];
+	/*
+	//we use the default packer in this demo, so the msg type is std::string.
+	std::list<std::string> l1 = {"11111111111111111111", "22222222222222222222"};
+	const boost::container::list<std::string> l2 = {"33333333333333333333", "44444444444444444444"};
+	std::list<basic_buffer> l3 = {"55555555555555555555", "66666666666666666666"};
+	client.direct_send_msgs(l1); //forward messages successfully
+	client.direct_send_msgs(l2); //cannot forward messages because of cv
+	client.direct_send_msgs(l3); //cannot forward messages because of different data type
+	client.direct_send_msgs(std::list<string_buffer>{"abc", "def"}); //forward messages successfully, string_buffer is a sub class of std::string
+	printf("[%s] [%s] [%.20s]\n", l1.back().data(), l2.front().data(), l3.back().data()); //basic_buffer is not null terminated
 
+	std::string s1 = "0123456789";
+	basic_buffer s2 = "9876543210";
+	tvalue<std::string> ts1 = as_tvalue(s1);
+	tvalue<tvalue<std::string> > tts1 = as_tvalue(ts1);
+
+	client.direct_send_msg(s1); //don't forward s1
+	printf("s1 after UT 1 [%s]\n", s1.data());
+
+	client.direct_send_msg(as_tvalue(tts1)); //forward s1 successfully
+	printf("s1 after UT 2 [%s]\n", s1.data());
+
+	s1 = "0123456789";
+	client.send_msg(as_tvalue(tts1)); //forward s1 successfully
+	printf("s1 after UT 3 [%s]\n", s1.data());
+
+	s1 = "0123456789";
+	client.send_native_msg(as_tvalue(ts1)); //forward s1 successfully
+	printf("s1 after UT 4 [%s]\n", s1.data());
+
+	client.send_native_msg(as_tvalue(s2)); //cannot forward s2 because of different data type
+	printf("s2 after UT 5 [%.10s]\n", s2.data()); //basic_buffer is not null terminated
+
+	s1 = "0123456789";
+	std::string msg;
+	packer<>().pack_msg(msg, as_tvalue(s1), false); //cannot forward s1 if 'native' is false, but it's workable (s1 will be copied).
+	printf("s1 after UT 6 [%s]\n", s1.data());
+	packer<>().pack_msg(msg, as_tvalue(ts1), true); //forward s1 successfully
+	printf("s1 after UT 7 [%s]\n", s1.data());
+
+	s1 = "0123456789";
+	typename packer<>::container_type msg_can;
+	packer<>().pack_msg(as_tvalue(tts1), msg_can, false); //can forward s1 no matter 'native' is true or false
+	printf("s1 after UT 8 [%s]\n", s1.data());
+
+	s1 = "0123456789";
+	client.send_msg(as_tvalue(ts1), as_tvalue(s2)); //cannot forward s2 because of different data type
+	printf("[%s] [%.10s]\n", s1.data(), s2.data()); //basic_buffer is not null terminated
+	return 0;
+	*/
 	client.set_server_addr(port, ip);
 	//without following setting, socks5::single_client will be downgraded to normal single_client
 	//client.set_target_addr(9527, "172.27.0.14"); //target server address, original server address becomes SOCK5 server address
@@ -200,17 +250,17 @@ int main(int argc, const char* argv[])
 			//we also have another 4 tests that send native messages (if the server used stream_unpacker) not listed, you can try to complete them.
 			//test #1
 			std::string msg2(" (from normal client)");
-			sync_call_result re = client.sync_safe_send_msg(str, msg2, 100); //new feature introduced in 2.2.0
+			sync_call_result re = client.sync_safe_send_msg(as_tvalue(str), as_tvalue(msg2), 100); //new feature introduced in 2.2.0
 			if (SUCCESS != re)
 				printf("sync send result: %d\n", re);
 			//test #2
-			//client.sync_send_msg(str, msg2, 100); //new feature introduced in 2.2.0
+			//client.sync_send_msg(as_tvalue(str), as_tvalue(msg2), 100); //new feature introduced in 2.2.0, as_tvalue is introduced in 2.5
 			//test #3
-			//client.safe_send_msg(str, msg2); //new feature introduced in 2.2.0
+			//client.safe_send_msg(as_tvalue(str), as_tvalue(msg2)); //new feature introduced in 2.2.0, as_tvalue is introduced in 2.5
 			//test #4
-			//client.send_msg(str, msg2); //new feature introduced in 2.2.0
+			//client.send_msg(as_tvalue(str), as_tvalue(msg2)); //new feature introduced in 2.2.0, as_tvalue is introduced in 2.5
 
-			client2.send_msg(tmp_str);
+			client2.send_msg(as_tvalue(tmp_str));
 		}
 	}
 

@@ -33,7 +33,7 @@ private:
 	typedef socket<Socket, Packer, Unpacker, in_msg_type, out_msg_type, InQueue, InContainer, OutQueue, OutContainer> super;
 
 protected:
-	generic_socket(boost::asio::io_context& io_context_) : super(io_context_), is_bound(false), is_connected(false), connect_mode(ST_ASIO_UDP_CONNECT_MODE), matrix(NULL) {}
+	generic_socket(boost::asio::io_context& io_context) : super(io_context), is_bound(false), is_connected(false), connect_mode(ST_ASIO_UDP_CONNECT_MODE), matrix(NULL) {}
 	generic_socket(Matrix& matrix_) : super(matrix_.get_service_pump()), is_bound(false), is_connected(false), connect_mode(ST_ASIO_UDP_CONNECT_MODE), matrix(&matrix_) {}
 	~generic_socket() {ST_THIS clear_io_context_refs();}
 
@@ -47,7 +47,7 @@ public:
 	{
 		in_msg_type msg(peer_addr);
 		ST_THIS packer()->pack_heartbeat(msg);
-		do_direct_send_msg(msg);
+		do_direct_send_msg(as_tvalue(msg));
 	}
 
 	//reset all, be ensure that there's no any operations performed on this socket when invoke it
@@ -74,7 +74,7 @@ public:
 	const typename Family::endpoint& get_peer_addr() const {return peer_addr;}
 
 	void disconnect() {force_shutdown();}
-	void force_shutdown() {show_info("link:", "been shutting down."); ST_THIS dispatch_in_io_strand(boost::bind(&generic_socket::close, this, true));}
+	void force_shutdown() {show_info("link:", "been shutting down."); ST_THIS defer_in_io_strand(boost::bind(&generic_socket::close, this, true));}
 	void graceful_shutdown() {force_shutdown();}
 
 	static std::string endpoint_to_string(const boost::asio::ip::udp::endpoint& ep) {return ep.address().to_string() + ':' + boost::to_string(ep.port());}
@@ -251,8 +251,10 @@ private:
 	using super::handle_error;
 	using super::handle_msg;
 	using super::do_direct_send_msg;
+	using super::do_direct_send_msgs;
 #ifdef ST_ASIO_SYNC_SEND
 	using super::do_direct_sync_send_msg;
+	using super::do_direct_sync_send_msgs;
 #endif
 
 	//call following two functions (via timer object's add_io_context_refs, sub_io_context_refs or clear_io_context_refs) in:
@@ -260,8 +262,8 @@ private:
 	// 2. use this->post or this->set_timer to emit an async event, then in the callback.
 	//otherwise, you must protect them to not be called with reset and on_close simultaneously
 	//actually, you're recommended to not use them, use add_socket instead.
-	virtual void attach_io_context(boost::asio::io_context& io_context_, unsigned refs) {if (NULL != matrix) matrix->get_service_pump().assign_io_context(io_context_, refs);}
-	virtual void detach_io_context(boost::asio::io_context& io_context_, unsigned refs) {if (NULL != matrix) matrix->get_service_pump().return_io_context(io_context_, refs);}
+	virtual void attach_io_context(boost::asio::io_context& io_context, unsigned refs) {if (NULL != matrix) matrix->get_service_pump().assign_io_context(io_context, refs);}
+	virtual void detach_io_context(boost::asio::io_context& io_context, unsigned refs) {if (NULL != matrix) matrix->get_service_pump().return_io_context(io_context, refs);}
 
 	virtual void do_recv_msg()
 	{
@@ -417,8 +419,8 @@ private:
 	typedef generic_socket<Packer, Unpacker, Matrix, Family::socket, Family, InQueue, InContainer, OutQueue, OutContainer> super;
 
 public:
-	socket_base(boost::asio::io_context& io_context_) : super(io_context_) {}
-	socket_base(Matrix& matrix_) : super(matrix_) {}
+	socket_base(boost::asio::io_context& io_context) : super(io_context) {}
+	socket_base(Matrix& matrix) : super(matrix) {}
 
 	using super::set_local_addr;
 	bool set_local_addr(unsigned short port, const std::string& ip = std::string()) {return set_addr(port, ip, &super::set_local_addr, this);}
@@ -456,8 +458,8 @@ private:
 	typedef generic_socket<Packer, Unpacker, Matrix, Family::socket, Family, InQueue, InContainer, OutQueue, OutContainer> super;
 
 public:
-	unix_socket_base(boost::asio::io_context& io_context_) : super(io_context_) {}
-	unix_socket_base(Matrix& matrix_) : super(matrix_) {}
+	unix_socket_base(boost::asio::io_context& io_context) : super(io_context) {}
+	unix_socket_base(Matrix& matrix) : super(matrix) {}
 
 	using super::set_local_addr;
 	bool set_local_addr(const std::string& file_name) {return file_name.empty() ? false : set_local_addr(Family::endpoint(file_name));}

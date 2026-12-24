@@ -34,8 +34,8 @@ public:
 	static const typename super::tid TIMER_END = TIMER_BEGIN + 5;
 
 public:
-	reliable_socket_base(boost::asio::io_context& io_context_) : super(io_context_), kcp(NULL), max_nsnd_que(ST_ASIO_RELIABLE_UDP_NSND_QUE) {}
-	reliable_socket_base(Matrix& matrix_) : super(matrix_), kcp(NULL), max_nsnd_que(ST_ASIO_RELIABLE_UDP_NSND_QUE) {}
+	reliable_socket_base(boost::asio::io_context& io_context) : super(io_context), kcp(NULL), max_nsnd_que(ST_ASIO_RELIABLE_UDP_NSND_QUE) {}
+	reliable_socket_base(Matrix& matrix) : super(matrix), kcp(NULL), max_nsnd_que(ST_ASIO_RELIABLE_UDP_NSND_QUE) {}
 	~reliable_socket_base() {release_kcp();}
 
 	ikcpcb* get_kcpcb() {return kcp;}

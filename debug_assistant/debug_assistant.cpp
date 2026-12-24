@@ -63,7 +63,7 @@ public:
 
 protected:
 	//msg handling: send the original msg back(echo server)
-	virtual bool on_msg_handle(out_msg_type& msg) {return send_msg(msg);}
+	virtual bool on_msg_handle(out_msg_type& msg) {return send_msg(as_tvalue(msg));}
 	//msg handling end
 };
 
@@ -85,7 +85,7 @@ public:
 
 protected:
 	//msg handling: send the original msg back(echo server)
-	virtual bool on_msg_handle(out_msg_type& msg) {return send_msg(msg);}
+	virtual bool on_msg_handle(out_msg_type& msg) {return send_msg(as_tvalue(msg));}
 	//msg handling end
 };
 
@@ -96,7 +96,7 @@ public:
 
 protected:
 	//msg handling: send the original msg back(echo server)
-	virtual bool on_msg_handle(out_msg_type& msg) {return direct_send_msg(msg);} //packer and unpacker have the same type of message
+	virtual bool on_msg_handle(out_msg_type& msg) {return direct_send_msg(as_tvalue(msg));} //packer and unpacker have the same type of message
 	//virtual bool on_msg_handle(out_msg_type& msg) {return send_native_msg(msg.peer_addr, msg);} //packer and unpacker have different types of message
 	//msg handling end
 };

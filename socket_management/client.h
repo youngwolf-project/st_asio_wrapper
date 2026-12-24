@@ -1,6 +1,12 @@
 #ifndef _CLIENT_H_
 #define _CLIENT_H_
 
+#include "../include/ext/tcp.h"
+using namespace st_asio_wrapper;
+using namespace st_asio_wrapper::tcp;
+using namespace st_asio_wrapper::ext;
+//using namespace st_asio_wrapper::ext::tcp;
+
 //demonstrates how to call multi_client_base in client_socket_base (just like server_socket_base call server_base)
 class my_matrix : public i_matrix
 {
@@ -12,7 +18,7 @@ typedef client_socket_base<ST_ASIO_DEFAULT_PACKER, ST_ASIO_DEFAULT_UNPACKER, my_
 class my_client_socket : public my_client_socket_base
 {
 public:
-	my_client_socket(my_matrix& matrix_) : my_client_socket_base(matrix_)
+	my_client_socket(my_matrix& matrix) : my_client_socket_base(matrix)
 	{
 #if 3 == PACKER_UNPACKER_TYPE
 		boost::dynamic_pointer_cast<ST_ASIO_DEFAULT_PACKER>(packer())->prefix_suffix("", "\n");
@@ -99,8 +105,7 @@ public:
 		return socket_ptr ? (socket_ptr->force_shutdown(), true) : false;
 	}
 
-	bool send_msg(const std::string& name, const std::string& msg) {std::string xvalue(msg); return send_msg(name, xvalue);}
-	bool send_msg(const std::string& name, std::string& msg)
+	template<typename T> bool send_msg(const std::string& name, const T& msg)
 	{
 		BOOST_AUTO(socket_ptr, find_link(name));
 		return socket_ptr ?  socket_ptr->send_msg(msg) : false;
