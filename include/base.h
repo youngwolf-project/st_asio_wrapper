@@ -161,7 +161,7 @@ template<typename T> struct tvalue
 
 	bool empty() const {return v.empty();}
 	size_t size() const {return v.size();}
-	const char* data() const {return v.data();}
+	//const char* data() const {return v.data();}
 
 private:
 	tvalue& operator=(const tvalue&);
@@ -627,7 +627,8 @@ template<typename T> struct obj_with_begin_time : public T
 	void restart(const typename statistic::stat_time& begin_time_) {begin_time = begin_time_;}
 	void swap(T& obj) {T::swap(obj); restart();}
 #if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
-	template<typename Any> void swap(const Any& obj) {assert(false);}
+	void swap(const T& obj) {assert(false);}
+	template<typename Any> ENABLE_IF_IS_NOT(Any, T, void) swap(const Any& obj) {assert(false);}
 #endif
 	void swap(obj_with_begin_time& other) {T::swap(other); std::swap(begin_time, other.begin_time);}
 
@@ -670,7 +671,8 @@ template<typename T> struct obj_with_begin_time_promise : public obj_with_begin_
 
 	void swap(T& obj, bool promise = false) {super::swap(obj); check_and_create_promise(promise);}
 #if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
-	template<typename Any> void swap(const Any& obj, bool promise = false) {assert(false);}
+	void swap(const T& obj, bool promise = false) {assert(false);}
+	template<typename Any> ENABLE_IF_IS_NOT(Any, T, void) swap(const Any& obj, bool promise = false) {assert(false);}
 #endif
 	void swap(obj_with_begin_time_promise& other) {super::swap(other); p.swap(other.p);}
 

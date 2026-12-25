@@ -599,10 +599,10 @@ protected:
 		in_container_type temp_buffer;
 		constexpr_if (IS_CONST(msg_t) || !IS_BASE_OF(InMsgType, msg_t))
 			for (BOOST_AUTO(iter, msg_can.begin()); iter != msg_can.end(); ++iter)
-				{size_in_byte += iter->size(); temp_buffer.emplace_back(iter->data(), iter->size());}
+				{size_in_byte += iter->size(); temp_buffer.emplace_back(iter->data(), iter->size()); assert(!temp_buffer.back().empty());}
 		else
 			for (BOOST_AUTO(iter, msg_can.begin()); iter != msg_can.end(); ++iter)
-				{size_in_byte += iter->size(); temp_buffer.emplace_back().swap(*iter);}
+				{size_in_byte += iter->size(); temp_buffer.emplace_back().swap(*iter); assert(!temp_buffer.back().empty());}
 
 		return enqueue_msg(temp_buffer, size_in_byte, prior);
 	}
@@ -614,7 +614,7 @@ protected:
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
 		for (BOOST_AUTO(iter, msg_can.begin()); iter != msg_can.end(); ++iter)
-			{size_in_byte += iter->size(); temp_buffer.emplace_back(iter->data(), iter->size());}
+			{size_in_byte += iter->size(); temp_buffer.emplace_back(iter->data(), iter->size()); assert(!temp_buffer.back().empty());}
 
 		return enqueue_msg(temp_buffer, size_in_byte, prior);
 	}
@@ -625,7 +625,7 @@ protected:
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
 		for (BOOST_AUTO(iter, msg_can.begin()); iter != msg_can.end(); ++iter)
-			{size_in_byte += iter->size(); temp_buffer.emplace_back().swap(*iter);}
+			{size_in_byte += iter->size(); temp_buffer.emplace_back().swap(*iter); assert(!temp_buffer.back().empty());}
 
 		return enqueue_msg(temp_buffer, size_in_byte, prior);
 	}
@@ -689,10 +689,10 @@ protected:
 		in_container_type temp_buffer;
 		constexpr_if (IS_CONST(msg_t) || !IS_BASE_OF(InMsgType, msg_t))
 			for (BOOST_AUTO(iter, msg_can.begin()); iter != msg_can.end(); ++iter)
-				{size_in_byte += iter->size(); temp_buffer.emplace_back(iter->data(), iter->size());}
+				{size_in_byte += iter->size(); temp_buffer.emplace_back(iter->data(), iter->size()); assert(!temp_buffer.back().empty());}
 		else
 			for (BOOST_AUTO(iter, msg_can.begin()); iter != msg_can.end(); ++iter)
-				{size_in_byte += iter->size(); temp_buffer.emplace_back().swap(*iter);}
+				{size_in_byte += iter->size(); temp_buffer.emplace_back().swap(*iter); assert(!temp_buffer.back().empty());}
 
 		return enqueue_msg(temp_buffer, size_in_byte, duration, prior);
 	}
@@ -709,7 +709,7 @@ protected:
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
 		for (BOOST_AUTO(iter, msg_can.begin()); iter != msg_can.end(); ++iter)
-			{size_in_byte += iter->size(); temp_buffer.emplace_back(iter->data(), iter->size());}
+			{size_in_byte += iter->size(); temp_buffer.emplace_back(iter->data(), iter->size()); assert(!temp_buffer.back().empty());}
 
 		return enqueue_msg(temp_buffer, size_in_byte, duration, prior);
 	}
@@ -725,7 +725,7 @@ protected:
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
 		for (BOOST_AUTO(iter, msg_can.begin()); iter != msg_can.end(); ++iter)
-			{size_in_byte += iter->size(); temp_buffer.emplace_back().swap(*iter);}
+			{size_in_byte += iter->size(); temp_buffer.emplace_back().swap(*iter); assert(!temp_buffer.back().empty());}
 
 		return enqueue_msg(temp_buffer, size_in_byte, duration, prior);
 	}

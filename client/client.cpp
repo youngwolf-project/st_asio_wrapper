@@ -169,7 +169,7 @@ int main(int argc, const char* argv[])
 	client.direct_send_msgs(l1); //forward messages successfully
 	client.direct_send_msgs(l2); //cannot forward messages because of cv
 	client.direct_send_msgs(l3); //cannot forward messages because different data type
-	client.direct_send_msgs(std::list<std::string>{"abc", "def"}); //forward messages successfully
+	client.direct_send_msgs(std::list<string_buffer>{"abc", "def"}); //forward messages successfully
 	printf("[%s] [%s] [%.20s]\n", l1.back().data(), l2.front().data(), l3.back().data());
 	std::string s1 = "0123456789";
 	std::string s2 = "9876543210";

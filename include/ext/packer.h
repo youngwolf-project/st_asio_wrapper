@@ -101,11 +101,13 @@ public:
 
 		return true;
 	}
-	virtual bool pack_msg(typename super::container_type& in_out)
+	virtual bool pack_msg(typename super::container_type& in_out, bool native = false)
 	{
 		size_t len = st_asio_wrapper::get_size_in_byte(in_out);
 		if (len > get_max_msg_size()) //not considered overflow
 			return false;
+		else if (native)
+			return true;
 
 		ST_ASIO_HEAD_TYPE head_len = packer_helper::pack_header(len);
 		in_out.emplace_front((const char*) &head_len, ST_ASIO_HEAD_LEN);
@@ -151,11 +153,13 @@ public:
 
 		return false;
 	}
-	virtual bool pack_msg(typename super::container_type& in_out)
+	virtual bool pack_msg(typename super::container_type& in_out, bool native = false)
 	{
 		size_t len = st_asio_wrapper::get_size_in_byte(in_out);
 		if (len > get_max_msg_size()) //not considered overflow
 			return false;
+		else if (native)
+			return true;
 
 		ST_ASIO_HEAD_TYPE head_len = packer_helper::pack_header(len);
 		BOOST_AUTO(raw_msg, new T());
@@ -195,7 +199,7 @@ public:
 	using packer::pack_msg;
 	virtual bool pack_msg(msg_type& msg, const char* const pstr[], const size_t len[], size_t num, bool native = false)
 		{return packer::pack_msg(msg, pstr, len, num, true);}
-	virtual bool pack_msg(container_type& in_out) {return true;}
+	virtual bool pack_msg(container_type& in_out, bool native = false) {return true;}
 	//not support heartbeat because fixed_length_unpacker cannot recognize heartbeat message
 };
 
@@ -231,11 +235,13 @@ public:
 
 		return true;
 	}
-	virtual bool pack_msg(container_type& in_out)
+	virtual bool pack_msg(container_type& in_out, bool native = false)
 	{
 		size_t len = _prefix.size() + _suffix.size() + st_asio_wrapper::get_size_in_byte(in_out);
 		if (len > ST_ASIO_MSG_BUFFER_SIZE) //not considered overflow
 			return false;
+		else if (native)
+			return true;
 
 		if (!_prefix.empty())
 			in_out.emplace_front(_prefix);
