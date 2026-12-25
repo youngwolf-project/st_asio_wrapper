@@ -951,7 +951,7 @@
  *  virtual bool pack_msg(msg_type& msg1, msg_type& msg2, container_type& msg_can);
  *  virtual bool pack_msg(container_type& in, container_type& out);
  * to:
- *  virtual bool pack_msg(container_type& in_out, bool native = false);
+ *  virtual bool pack_msg(container_type& in_out, bool native = false); //parameter native is added, please note.
  *
  * HIGHLIGHT:
  * Support fixed size arrays in (sync_)(safe_)send_(native_)msg, (safe_)broadcast_(native_)msg series functions.

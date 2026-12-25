@@ -591,7 +591,7 @@ protected:
 		return true;
 	}
 
-#if defined(_MSC_VER) || defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
+#if defined(_MSC_VER) || defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
 	template<typename T> ENABLE_IF_HAS_VALUE_TYPE(T, bool) do_direct_send_msgs(T& msg_can, bool prior = false)
 	{
 		typedef typename boost::conditional<IS_CONST(typename boost::remove_reference<T>::type), const DECAY(T)::value_type, DECAY(T)::value_type>::type msg_t;
@@ -660,7 +660,8 @@ protected:
 
 	sync_call_result enqueue_msg(in_container_type& msg_can, size_t size_in_byte, unsigned duration, bool prior)
 	{
-		assert(!msg_can.empty());
+		if (msg_can.empty())
+			return SUCCESS;
 
 		msg_can.back().check_and_create_promise(true);
 		BOOST_AUTO(p, msg_can.back().p);
@@ -676,13 +677,11 @@ protected:
 #endif
 	}
 
-#if defined(_MSC_VER) || defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
+#if defined(_MSC_VER) || defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
 	template<typename T> ENABLE_IF_HAS_VALUE_TYPE(T, sync_call_result) do_direct_sync_send_msgs(T& msg_can, unsigned duration = 0, bool prior = false)
 	{
 		if (stopped())
 			return NOT_APPLICABLE;
-		else if (msg_can.empty())
-			return SUCCESS;
 
 		typedef typename boost::conditional<IS_CONST(typename boost::remove_reference<T>::type), const DECAY(T)::value_type, DECAY(T)::value_type>::type msg_t;
 		size_t size_in_byte = 0;
@@ -703,8 +702,6 @@ protected:
 	{
 		if (stopped())
 			return NOT_APPLICABLE;
-		else if (msg_can.empty())
-			return SUCCESS;
 
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;
@@ -719,8 +716,6 @@ protected:
 	{
 		if (stopped())
 			return NOT_APPLICABLE;
-		else if (msg_can.empty())
-			return SUCCESS;
 
 		size_t size_in_byte = 0;
 		in_container_type temp_buffer;

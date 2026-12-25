@@ -213,8 +213,8 @@ public:
 	unique_buffer() {}
 	unique_buffer(T* buffer) : super(buffer) {}
 	unique_buffer(const tvalue<typename super::buffer_type>& buffer) : super(buffer) {}
-#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
-	unique_buffer(const char* data, size_t size) {assert(false);}
+#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
+	unique_buffer(const char*, size_t) {assert(false);}
 #endif
 };
 
@@ -229,8 +229,8 @@ public:
 	shared_buffer(T* buffer) : super(buffer) {}
 	shared_buffer(typename super::buffer_ctype& buffer) : super(buffer) {}
 	shared_buffer(const tvalue<typename super::buffer_type>& buffer) : super(buffer) {}
-#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
-	shared_buffer(const char* data, size_t size) {assert(false);}
+#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
+	shared_buffer(const char*, size_t) {assert(false);}
 #endif
 };
 
@@ -315,9 +315,11 @@ public:
 		{in_out.emplace_back().swap(msg.v); return pack_msg(in_out, native);}
 	template<typename T> ENABLE_IF_IS_NOT(T, msg_type, bool) pack_msg(const tvalue<T>& msg, container_type& in_out, bool native = false)
 		{return pack_msg(msg.v, in_out, native);}
-	template<typename T, typename U> ENABLE_IF_IS(T, msg_type, bool) pack_msg(const tvalue<T>& msg1, const U& msg2, container_type& in_out, bool native = false)
+	template<typename T, typename U> ENABLE_IF_IS(T, msg_type, bool)
+	pack_msg(const tvalue<T>& msg1, const U& msg2, container_type& in_out, bool native = false)
 		{in_out.emplace_back().swap(msg1.v); return pack_msg(msg2, in_out, native);}
-	template<typename T, typename U> ENABLE_IF_IS_NOT(T, msg_type, bool) pack_msg(const tvalue<T>& msg1, const U& msg2, container_type& in_out, bool native = false)
+	template<typename T, typename U> ENABLE_IF_IS_NOT(T, msg_type, bool)
+	pack_msg(const tvalue<T>& msg1, const U& msg2, container_type& in_out, bool native = false)
 		{return pack_msg(msg1.v, msg2, in_out, native);}
 };
 //packer concept
@@ -331,7 +333,7 @@ public:
 	using typename i_packer<MsgType>::msg_ctype;
 
 	//'typename dummy_packer::msg_type' can be 'msg_type', using full name is just to satisy old gcc (at least, gcc 4.1 will complain)
-	virtual bool pack_msg(typename dummy_packer::msg_type& msg, const char* const pstr[], const size_t len[], size_t num, bool native = false) {assert(false); return false;}
+	virtual bool pack_msg(msg_type&, const char* const [], const size_t [], size_t, bool native = false) {assert(false); return false;}
 };
 
 //unpacker concept
@@ -626,9 +628,9 @@ template<typename T> struct obj_with_begin_time : public T
 	void restart() {restart(statistic::now());}
 	void restart(const typename statistic::stat_time& begin_time_) {begin_time = begin_time_;}
 	void swap(T& obj) {T::swap(obj); restart();}
-#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
-	void swap(const T& obj) {assert(false);}
-	template<typename Any> ENABLE_IF_IS_NOT(Any, T, void) swap(const Any& obj) {assert(false);}
+#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
+	void swap(const T&) {assert(false);}
+	template<typename Any> ENABLE_IF_IS_NOT(Any, T, void) swap(const Any&) {assert(false);}
 #endif
 	void swap(obj_with_begin_time& other) {T::swap(other); std::swap(begin_time, other.begin_time);}
 
@@ -670,9 +672,9 @@ template<typename T> struct obj_with_begin_time_promise : public obj_with_begin_
 	obj_with_begin_time_promise& operator=(const tvalue<obj_with_begin_time_promise>& other) {clear(); swap(other.v); return *this;}
 
 	void swap(T& obj, bool promise = false) {super::swap(obj); check_and_create_promise(promise);}
-#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAE
-	void swap(const T& obj, bool promise = false) {assert(false);}
-	template<typename Any> ENABLE_IF_IS_NOT(Any, T, void) swap(const Any& obj, bool promise = false) {assert(false);}
+#if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
+	void swap(const T&, bool promise = false) {assert(false);}
+	template<typename Any> ENABLE_IF_IS_NOT(Any, T, void) swap(const Any&, bool promise = false) {assert(false);}
 #endif
 	void swap(obj_with_begin_time_promise& other) {super::swap(other); p.swap(other.p);}
 
