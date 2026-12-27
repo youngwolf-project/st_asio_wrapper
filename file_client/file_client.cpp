@@ -66,6 +66,48 @@ int main(int argc, const char* argv[])
 		link_num = std::min(256, std::max(atoi(argv[3]), 1)); //link number cannot exceed 500, because file_server's macro ST_ASIO_START_OBJECT_ID is defined as 500
 
 	add_socket(client, argc, argv);
+	/*
+	//we use packer2<> in this demo, so the msg type is unique_buffer<i_buffer>.
+	unique_buffer<i_buffer> s1(new string_buffer("aaaaaaaaaa"));
+	shared_buffer<i_buffer> s2(new string_buffer("bbbbbbbbbb"));
+	unique_buffer<std::string> s3(new std::string("cccccccccc"));
+	shared_buffer<std::string> s4(new std::string("dddddddddd"));
+
+	//client.at(0)->send_msg(s1); //compilation error (intentionally), unique_buffer is not copyable, use send_msg(s1.data(), s1.size()) instead
+	client.at(0)->send_msg(as_tvalue(s1));
+	printf("s1 after UT 1 [%s]\n", s1.data());
+
+	s1.raw_buffer(new string_buffer("aaaaaaaaaa"));
+	//client.at(0)->direct_send_msg(s1); //compilation error, unique_buffer is not copyable and cannot be constructed by (const char*, size)
+	client.at(0)->direct_send_msg(as_tvalue(s1));
+	printf("s1 after UT 2 [%s]\n", s1.data());
+
+	//for s2, s3 and s4, because of different data type, we cannot forward them, and not like direct_send_msg (it won't call the packer),
+	// send_msg will use (const char*, size) to call the packer to pack a message, and they will be copied.
+	client.at(0)->send_msg(s2);
+	printf("s2 after UT 3 [%s]\n", s2.data());
+	client.at(0)->send_msg(as_tvalue(s2));
+	printf("s2 after UT 4 [%s]\n", s2.data());
+	client.at(0)->send_msg(s3);
+	printf("s3 after UT 5 [%s]\n", s3.data());
+	client.at(0)->send_msg(as_tvalue(s3));
+	printf("s3 after UT 6 [%s]\n", s3.data());
+	client.at(0)->send_msg(s4);
+	printf("s4 after UT 7 [%s]\n", s4.data());
+	client.at(0)->send_msg(as_tvalue(s4));
+	printf("s4 after UT 8 [%s]\n", s4.data());
+
+	//following 6 rows cannot be compiled because of different data type, nor unique_buffer can be constructed by (const char*, size),
+	// even they're compiled because of the defect of MSVC's SFINAF, no message will be sent and debug version will face assert failure,
+	// see object_buffer in base.h for more details.
+	//client.at(0)->direct_send_msg(s2);
+	//client.at(0)->direct_send_msg(as_tvalue(s2));
+	//client.at(0)->direct_send_msg(s3);
+	//client.at(0)->direct_send_msg(as_tvalue(s3));
+	//client.at(0)->direct_send_msg(s4);
+	//client.at(0)->direct_send_msg(as_tvalue(s4));
+	return 0;
+	*/
 
 	sp.start_service();
 	while(sp.is_running())

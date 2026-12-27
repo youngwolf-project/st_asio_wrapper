@@ -167,7 +167,7 @@ private:
 	tvalue& operator=(const tvalue&);
 };
 
-#define IS_CONST(T) boost::is_const<T>::value
+#define IS_CONST(T) boost::is_const<typename boost::remove_reference<T>::type>::value
 #define DECAY(T) typename boost::decay<T>::type
 template<typename T> typename boost::enable_if_c<!IS_CONST(T), tvalue<T> >::type as_tvalue(T& v) {return tvalue<T>(v);}
 template<typename T, typename Type> struct is_tvalue : boost::false_type {};
@@ -184,14 +184,14 @@ public:
 	typedef const buffer_type buffer_ctype;
 
 	object_buffer() {}
-	object_buffer(T* _buffer) : buffer(_buffer) {}
-	object_buffer(buffer_ctype& _buffer) : buffer(_buffer) {}
-	object_buffer(const tvalue<buffer_type>& _buffer) {boost::swap(buffer, _buffer.v);}
+	object_buffer(T* buffer_) : buffer(buffer_) {}
+	object_buffer(buffer_ctype& buffer_) : buffer(buffer_) {}
+	object_buffer(const tvalue<buffer_type>& buffer_) {boost::swap(buffer, buffer_.v);}
 
 	buffer_ctype& raw_buffer() const {return buffer;}
-	void raw_buffer(T* _buffer) {buffer.reset(_buffer);}
-	void raw_buffer(buffer_ctype& _buffer) {buffer = _buffer;}
-	void raw_buffer(const tvalue<buffer_type>& _buffer) {clear(); boost::swap(buffer, _buffer.v);}
+	void raw_buffer(T* buffer_) {buffer.reset(buffer_);}
+	void raw_buffer(buffer_ctype& buffer_) {buffer = buffer_;}
+	void raw_buffer(const tvalue<buffer_type>& buffer_) {clear(); boost::swap(buffer, buffer_.v);}
 
 	//the following five functions are needed by st_asio_wrapper
 	bool empty() const {return !buffer || buffer->empty();}
@@ -214,7 +214,7 @@ public:
 	unique_buffer(T* buffer) : super(buffer) {}
 	unique_buffer(const tvalue<typename super::buffer_type>& buffer) : super(buffer) {}
 #if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
-	unique_buffer(const char*, size_t) {assert(false);}
+	unique_buffer(const char*, size_t) {assert(false); unified_out::warning_out("DO NOT construct unique_buffer from here!");}
 #endif
 };
 
@@ -230,7 +230,7 @@ public:
 	shared_buffer(typename super::buffer_ctype& buffer) : super(buffer) {}
 	shared_buffer(const tvalue<typename super::buffer_type>& buffer) : super(buffer) {}
 #if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
-	shared_buffer(const char*, size_t) {assert(false);}
+	shared_buffer(const char*, size_t) {assert(false); unified_out::warning_out("DO NOT construct shared_buffer from here!");}
 #endif
 };
 
@@ -629,8 +629,9 @@ template<typename T> struct obj_with_begin_time : public T
 	void restart(const typename statistic::stat_time& begin_time_) {begin_time = begin_time_;}
 	void swap(T& obj) {T::swap(obj); restart();}
 #if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
-	void swap(const T&) {assert(false);}
-	template<typename Any> ENABLE_IF_IS_NOT(Any, T, void) swap(const Any&) {assert(false);}
+	void swap(const T&) {assert(false); unified_out::warning_out("DO NOT construct obj_with_begin_time from here!");}
+	template<typename Any> ENABLE_IF_IS_NOT(Any, T, void)
+	swap(const Any&) {assert(false); unified_out::warning_out("DO NOT construct obj_with_begin_time from here!");}
 #endif
 	void swap(obj_with_begin_time& other) {T::swap(other); std::swap(begin_time, other.begin_time);}
 
@@ -673,8 +674,9 @@ template<typename T> struct obj_with_begin_time_promise : public obj_with_begin_
 
 	void swap(T& obj, bool promise = false) {super::swap(obj); check_and_create_promise(promise);}
 #if defined(_MSC_VER) && !defined(HAS_CONSTEXPR_IF) //workaround for the defect of MSVC's SFINAF
-	void swap(const T&, bool promise = false) {assert(false);}
-	template<typename Any> ENABLE_IF_IS_NOT(Any, T, void) swap(const Any&, bool promise = false) {assert(false);}
+	void swap(const T&, bool promise = false) {assert(false); unified_out::warning_out("DO NOT construct obj_with_begin_time_promise from here!");}
+	template<typename Any> ENABLE_IF_IS_NOT(Any, T, void)
+	swap(const Any&, bool promise = false) {assert(false); unified_out::warning_out("DO NOT construct obj_with_begin_time_promise from here!");}
 #endif
 	void swap(obj_with_begin_time_promise& other) {super::swap(other); p.swap(other.p);}
 

@@ -145,7 +145,7 @@ int main(int argc, const char* argv[])
 	//demonstrate how to use single_service_pump
 	single_service_pump<socks5::single_client> client;
 	//single_service_pump also is a service_pump, this let us control client2 via client
-	short_client client2(client); //without single_client, we need to define ST_ASIO_AVOID_AUTO_STOP_SERVICE macro to forbid service_pump stopping services automatically
+	short_client client2(client); //without single_client, we need to define ST_ASIO_AVOID_AUTO_STOP_SERVICE to avoid service_pump stopping services automatically
 	//method 2
 	/*
 	//close reconnection mechanism, 2 approaches
@@ -163,34 +163,53 @@ int main(int argc, const char* argv[])
 	if (argc > 2)
 		ip = argv[2];
 	/*
+	//we use the default packer in this demo, so the msg type is std::string.
 	std::list<std::string> l1 = {"11111111111111111111", "22222222222222222222"};
 	const boost::container::list<std::string> l2 = {"33333333333333333333", "44444444444444444444"};
 	std::list<basic_buffer> l3 = {"55555555555555555555", "66666666666666666666"};
 	client.direct_send_msgs(l1); //forward messages successfully
 	client.direct_send_msgs(l2); //cannot forward messages because of cv
-	client.direct_send_msgs(l3); //cannot forward messages because different data type
-	client.direct_send_msgs(std::list<string_buffer>{"abc", "def"}); //forward messages successfully
-	printf("[%s] [%s] [%.20s]\n", l1.back().data(), l2.front().data(), l3.back().data());
+	client.direct_send_msgs(l3); //cannot forward messages because of different data type
+	client.direct_send_msgs(std::list<string_buffer>{"abc", "def"}); //forward messages successfully, string_buffer is a sub class of std::string
+	printf("[%s] [%s] [%.20s]\n", l1.back().data(), l2.front().data(), l3.back().data()); //basic_buffer is not null terminated
+
 	std::string s1 = "0123456789";
-	std::string s2 = "9876543210";
-	std::string s3 = "aaaaaaaaaa";
-	tvalue<std::string> ts3 = as_tvalue(s3);
-	tvalue<tvalue<std::string> > tts3 = as_tvalue(ts3);
+	basic_buffer s2 = "9876543210";
+	tvalue<std::string> ts1 = as_tvalue(s1);
+	tvalue<tvalue<std::string> > tts1 = as_tvalue(ts1);
+
 	client.direct_send_msg(s1); //don't forward s1
-	client.direct_send_msg(as_tvalue(s2)); //forward s2 successfully
-	// UT 1
-	//client.direct_send_msg(as_tvalue(tts3)); //forward s3 successfully
-	// UT 2
-	//std::string msg;
-	//packer<>().pack_msg(msg, as_tvalue(tts3), false); //cannot forward s3 if 'native' is false, but it's workable (s3 will be copied).
-	// UT 3
+	printf("s1 after UT 1 [%s]\n", s1.data());
+
+	client.direct_send_msg(as_tvalue(tts1)); //forward s1 successfully
+	printf("s1 after UT 2 [%s]\n", s1.data());
+
+	s1 = "0123456789";
+	client.send_msg(as_tvalue(tts1)); //forward s1 successfully
+	printf("s1 after UT 3 [%s]\n", s1.data());
+
+	s1 = "0123456789";
+	client.send_native_msg(as_tvalue(ts1)); //forward s1 successfully
+	printf("s1 after UT 4 [%s]\n", s1.data());
+
+	client.send_native_msg(as_tvalue(s2)); //cannot forward s2 because of different data type
+	printf("s2 after UT 5 [%.10s]\n", s2.data()); //basic_buffer is not null terminated
+
+	s1 = "0123456789";
+	std::string msg;
+	packer<>().pack_msg(msg, as_tvalue(s1), false); //cannot forward s1 if 'native' is false, but it's workable (s1 will be copied).
+	printf("s1 after UT 6 [%s]\n", s1.data());
+	packer<>().pack_msg(msg, as_tvalue(ts1), true); //forward s1 successfully
+	printf("s1 after UT 7 [%s]\n", s1.data());
+
+	s1 = "0123456789";
 	typename packer<>::container_type msg_can;
-	packer<>().pack_msg(as_tvalue(tts3), msg_can, false); //can forward s3 no matter 'native' is true or false
-	//
-	std::string s4 = "aaaaaaaaaa";
-	basic_buffer s5 = "bbbbbbbbbb";
-	client.send_msg(as_tvalue(s4), as_tvalue(s5)); //cannot forward s5 because of different data type
-	printf("[%s] [%s] [%s] [%s] [%.10s]\n", s1.data(), s2.data(), s3.data(), s4.data(), s5.data()); //basic_buffer will not append tailing \0 automatically
+	packer<>().pack_msg(as_tvalue(tts1), msg_can, false); //can forward s1 no matter 'native' is true or false
+	printf("s1 after UT 8 [%s]\n", s1.data());
+
+	s1 = "0123456789";
+	client.send_msg(as_tvalue(ts1), as_tvalue(s2)); //cannot forward s2 because of different data type
+	printf("[%s] [%.10s]\n", s1.data(), s2.data()); //basic_buffer is not null terminated
 	return 0;
 	*/
 	client.set_server_addr(port, ip);
