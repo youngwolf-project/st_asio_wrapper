@@ -243,7 +243,10 @@ private:
 	}
 
 	void do_async_accept(typename Pool::object_ctype& socket_ptr)
-		{if (socket_ptr) acceptor.async_accept(socket_ptr->lowest_layer(), boost::bind(&generic_server::accept_handler, this, boost::asio::placeholders::error, socket_ptr));}
+	{
+		if (socket_ptr) acceptor.async_accept(socket_ptr->lowest_layer(),
+			boost::bind(&generic_server::accept_handler, this, boost::asio::placeholders::error, socket_ptr));
+	}
 
 private:
 	typename Family::endpoint server_addr;

@@ -154,7 +154,8 @@ public:
 	virtual const char* data() const = 0;
 };
 
-template<typename T> struct tvalue
+#define IS_CONST(T) boost::is_const<typename boost::remove_reference<T>::type>::value
+template<typename T, typename = typename boost::enable_if_c<!IS_CONST(T)>::type> struct tvalue
 {
 	T& v;
 	explicit tvalue(T& v_) : v(v_) {}
@@ -167,11 +168,15 @@ private:
 	tvalue& operator=(const tvalue&);
 };
 
-#define IS_CONST(T) boost::is_const<typename boost::remove_reference<T>::type>::value
 #define DECAY(T) typename boost::decay<T>::type
 template<typename T> typename boost::enable_if_c<!IS_CONST(T), tvalue<T> >::type as_tvalue(T& v) {return tvalue<T>(v);}
 template<typename T, typename Type> struct is_tvalue : boost::false_type {};
 template<typename T, typename Type> struct is_tvalue<tvalue<T>, Type> : boost::is_base_of<Type, DECAY(T)> {};
+
+template<typename T> struct is_any_tvalue : boost::false_type {};
+template<typename T> struct is_any_tvalue<tvalue<T> > : boost::true_type {};
+template<typename T> struct decay_tvalue {typedef T type;};
+template<typename T> struct decay_tvalue<tvalue<T> > {typedef typename decay_tvalue<T>::type type;};
 
 //convert '->' operation to '.' operation
 //user needs to allocate object, and object_buffer will free it
@@ -254,12 +259,13 @@ public:
 
 #define IS_CLASS(T) boost::is_class<DECAY(T)>::value
 #define IS_BASE_OF(Type, T) boost::is_base_of<Type, DECAY(T)>::value
+#define IS_MOVEABLE(Type, T) (is_any_tvalue<T>::value && IS_BASE_OF(Type, typename decay_tvalue<T>::type))
 #define HAS_VALUE_TYPE(T) boost::is_same<DECAY(T)::value_type, DECAY(T)::value_type>::value
 #define ENABLE_IF_IS(T, Type, Re) typename boost::enable_if_c<IS_BASE_OF(Type, T), Re>::type
 #define ENABLE_IF_IS_NOT(T, Type, Re) typename boost::enable_if_c<IS_CLASS(T) && !IS_BASE_OF(Type, T), Re>::type
 #define ENABLE_IF_HAS_VALUE_TYPE(T, Re) typename boost::enable_if_c<HAS_VALUE_TYPE(T), Re>::type
 
-#define IS_BASE_OF_WITH_TVALUE(Type, T) (IS_BASE_OF(Type, T) || is_tvalue<DECAY(T), Type>::value)
+#define IS_BASE_OF_WITH_TVALUE(Type, T) (IS_BASE_OF(Type, T) || is_tvalue<T, Type>::value)
 #define ENABLE_IF_IS_WITH_TVALUE(T, Type, Re) typename boost::enable_if_c<IS_BASE_OF_WITH_TVALUE(Type, T), Re>::type
 #define ENABLE_IF_IS_NOT_WITH_TVALUE(T, Type, Re) typename boost::enable_if_c<IS_CLASS(T) && !IS_BASE_OF_WITH_TVALUE(Type, T), Re>::type
 
@@ -780,6 +786,14 @@ template<typename T> ENABLE_IF_IS_CLASS(T, bool) FUNNAME(const T& msg, bool can_
 { \
 	if (!can_overflow && !ST_THIS shrink_send_buffer()) \
 		return false; \
+	else constexpr_if (!IS_MOVEABLE(in_msg_type, T)) \
+	{ \
+		auto_duration dur(stat.pack_time_sum); \
+		in_msg_type xvalue; \
+		ST_THIS packer()->pack_msg(xvalue, msg, NATIVE); \
+		dur.end(); \
+		return do_direct_send_msg(as_tvalue(xvalue), prior); \
+	} \
 	typename Packer::container_type msg_can; \
 	auto_duration dur(stat.pack_time_sum); \
 	bool re = ST_THIS packer()->pack_msg(msg, msg_can, NATIVE); \
@@ -861,6 +875,14 @@ template<typename T> ENABLE_IF_IS_CLASS(T, sync_call_result) FUNNAME(const T& ms
 { \
 	if (!can_overflow && !ST_THIS shrink_send_buffer()) \
 		return NOT_APPLICABLE; \
+	else constexpr_if (!IS_MOVEABLE(in_msg_type, T)) \
+	{ \
+		auto_duration dur(stat.pack_time_sum); \
+		in_msg_type xvalue; \
+		ST_THIS packer()->pack_msg(xvalue, msg, NATIVE); \
+		dur.end(); \
+		return do_direct_sync_send_msg(as_tvalue(xvalue), duration, prior); \
+	} \
 	typename Packer::container_type msg_can; \
 	auto_duration dur(stat.pack_time_sum); \
 	bool re = ST_THIS packer()->pack_msg(msg, msg_can, NATIVE); \
