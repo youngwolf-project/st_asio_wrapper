@@ -134,6 +134,7 @@ void sync_recv_thread(client_socket& client)
 }
 
 //#include <boost/container/list.hpp>
+//#include <boost/assign/list_of.hpp>
 int main(int argc, const char* argv[])
 {
 	printf("usage: %s [<port=%d> [ip=%s]]\n", argv[0], ST_ASIO_SERVER_PORT + 100, ST_ASIO_SERVER_IP);
@@ -164,25 +165,28 @@ int main(int argc, const char* argv[])
 		ip = argv[2];
 	/*
 	//we use the default packer in this demo, so the msg type is std::string.
-	std::list<std::string> l1 = {"11111111111111111111", "22222222222222222222"};
-	const boost::container::list<std::string> l2 = {"33333333333333333333", "44444444444444444444"};
-	std::list<basic_buffer> l3 = {"55555555555555555555", "66666666666666666666"};
+	std::list<std::string> l1 = boost::assign::list_of("11111111111111111111")("22222222222222222222");
+	const boost::container::list<std::string> l2 = boost::assign::list_of("33333333333333333333")("44444444444444444444");
+	std::list<basic_buffer> l3 = boost::assign::list_of("55555555555555555555")("66666666666666666666");
+	std::list<string_buffer>l4 = boost::assign::list_of("abc")("def");
 	client.direct_send_msgs(l1); //forward messages successfully
-	client.direct_send_msgs(l2); //cannot forward messages because of cv
+	client.direct_send_msgs(l2); //cannot forward messages because of const property
 	client.direct_send_msgs(l3); //cannot forward messages because of different data type
-	client.direct_send_msgs(std::list<string_buffer>{"abc", "def"}); //forward messages successfully, string_buffer is a sub class of std::string
-	printf("[%s] [%s] [%.20s]\n", l1.back().data(), l2.front().data(), l3.back().data()); //basic_buffer is not null terminated
+	client.direct_send_msgs(l4); //forward messages successfully, string_buffer is a sub class of std::string
+	printf("[%s] [%s] [%.20s] [%s]\n", l1.back().data(), l2.front().data(), l3.back().data(), l4.front().data()); //basic_buffer is not null terminated
 
 	std::string s1 = "0123456789";
 	basic_buffer s2 = "9876543210";
 	tvalue<std::string> ts1 = as_tvalue(s1);
-	tvalue<tvalue<std::string> > tts1 = as_tvalue(ts1);
+	tvalue<std::string> tts1 = as_tvalue(ts1); //tvalue is flat
 
 	client.direct_send_msg(s1); //don't forward s1
-	printf("s1 after UT 1 [%s]\n", s1.data());
+	client.direct_send_msg(s2); //don't forward s2
+	printf("s1 s2 after UT 1 [%s] [%.10s]\n", s1.data(), s2.data()); //basic_buffer is not null terminated
 
 	client.direct_send_msg(as_tvalue(tts1)); //forward s1 successfully
-	printf("s1 after UT 2 [%s]\n", s1.data());
+	client.direct_send_msg(as_tvalue(s2)); //cannot forward s2 because of different data type
+	printf("s1 s2 after UT 2 [%s] [%.10s]\n", s1.data(), s2.data()); //basic_buffer is not null terminated
 
 	s1 = "0123456789";
 	client.send_msg(as_tvalue(tts1)); //forward s1 successfully

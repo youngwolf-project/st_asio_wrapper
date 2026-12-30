@@ -286,8 +286,6 @@ public:
 
 		in_msg xvalue(msg.data(), msg.size()); return do_direct_send_msg(as_tvalue(xvalue), prior);
 	}
-	template<typename T> ENABLE_IF_IS_NOT(T, InMsgType, bool) direct_send_msg(const tvalue<T>& msg, bool can_overflow = false, bool prior = false)
-		{return direct_send_msg(msg.v, can_overflow, prior);}
 	template<typename T> ENABLE_IF_HAS_VALUE_TYPE(T, bool) direct_send_msgs(T& msg_can, bool can_overflow = false, bool prior = false)
 		{return can_overflow || shrink_send_buffer() ? do_direct_send_msgs(msg_can, prior) : false;}
 
@@ -305,9 +303,6 @@ public:
 
 		in_msg xvalue(msg.data(), msg.size()); return do_direct_sync_send_msg(as_tvalue(xvalue), duration, prior);
 	}
-	template<typename T> ENABLE_IF_IS_NOT(T, InMsgType, sync_call_result)
-	direct_sync_send_msg(const tvalue<T>& msg, unsigned duration = 0, bool can_overflow = false, bool prior = false)
-		{return direct_sync_send_msg(msg.v, duration, can_overflow, prior);}
 	template<typename T> ENABLE_IF_HAS_VALUE_TYPE(T, sync_call_result)
 	direct_sync_send_msgs(T& msg_can, unsigned duration = 0, bool can_overflow = false, bool prior = false)
 		{return can_overflow || shrink_send_buffer() ? do_direct_sync_send_msgs(msg_can, duration, prior) : NOT_APPLICABLE;}

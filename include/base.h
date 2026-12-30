@@ -154,29 +154,34 @@ public:
 	virtual const char* data() const = 0;
 };
 
+#define DECAY(T) typename boost::decay<T>::type
+#define IS_CLASS(T) boost::is_class<DECAY(T)>::value
 #define IS_CONST(T) boost::is_const<typename boost::remove_reference<T>::type>::value
-template<typename T, typename = typename boost::enable_if_c<!IS_CONST(T)>::type> struct tvalue
+
+template<typename T> struct tvalue;
+template<typename T> typename boost::enable_if_c<!IS_CONST(T) && IS_CLASS(T), tvalue<T> >::type as_tvalue(T& v) {return tvalue<T>(v);}
+template<typename T> tvalue<T> as_tvalue(const tvalue<T>& v) {return tvalue<T>(v.v);}
+template<typename T> tvalue<T> as_tvalue(tvalue<T>& v) {return tvalue<T>(v.v);}
+template<typename T> struct tvalue
 {
 	T& v;
-	explicit tvalue(T& v_) : v(v_) {}
 
 	bool empty() const {return v.empty();}
 	size_t size() const {return v.size();}
-	//const char* data() const {return v.data();}
+	const char* data() const {return v.data();}
 
 private:
+	explicit tvalue(T& v_) : v(v_) {}
 	tvalue& operator=(const tvalue&);
+
+	template<typename U> friend typename boost::enable_if_c<!IS_CONST(U) && IS_CLASS(U), tvalue<U> >::type as_tvalue(U&);
+	template<typename U> friend tvalue<U> as_tvalue(tvalue<U>&);
+	template<typename U> friend tvalue<U> as_tvalue(const tvalue<U>&);
 };
 
-#define DECAY(T) typename boost::decay<T>::type
-template<typename T> typename boost::enable_if_c<!IS_CONST(T), tvalue<T> >::type as_tvalue(T& v) {return tvalue<T>(v);}
 template<typename T, typename Type> struct is_tvalue : boost::false_type {};
 template<typename T, typename Type> struct is_tvalue<tvalue<T>, Type> : boost::is_base_of<Type, DECAY(T)> {};
-
-template<typename T> struct is_any_tvalue : boost::false_type {};
-template<typename T> struct is_any_tvalue<tvalue<T> > : boost::true_type {};
-template<typename T> struct decay_tvalue {typedef T type;};
-template<typename T> struct decay_tvalue<tvalue<T> > {typedef typename decay_tvalue<T>::type type;};
+#define IS_TVALUE(T, Type) is_tvalue<DECAY(T), Type>::value
 
 //convert '->' operation to '.' operation
 //user needs to allocate object, and object_buffer will free it
@@ -257,15 +262,16 @@ public:
 #endif
 };
 
-#define IS_CLASS(T) boost::is_class<DECAY(T)>::value
 #define IS_BASE_OF(Type, T) boost::is_base_of<Type, DECAY(T)>::value
-#define IS_MOVEABLE(Type, T) (is_any_tvalue<T>::value && IS_BASE_OF(Type, typename decay_tvalue<T>::type))
+#define IS_MOVEABLE(Type, T) IS_TVALUE(T, Type)
 #define HAS_VALUE_TYPE(T) boost::is_same<DECAY(T)::value_type, DECAY(T)::value_type>::value
 #define ENABLE_IF_IS(T, Type, Re) typename boost::enable_if_c<IS_BASE_OF(Type, T), Re>::type
 #define ENABLE_IF_IS_NOT(T, Type, Re) typename boost::enable_if_c<IS_CLASS(T) && !IS_BASE_OF(Type, T), Re>::type
 #define ENABLE_IF_HAS_VALUE_TYPE(T, Re) typename boost::enable_if_c<HAS_VALUE_TYPE(T), Re>::type
+#define ENABLE_IF_IS_MOVEABLE(T, Type, Re) typename boost::enable_if_c<IS_MOVEABLE(Type, T), Re>::type
+#define ENABLE_IF_IS_NOT_MOVEABLE(T, Type, Re) typename boost::enable_if_c<!IS_MOVEABLE(Type, T), Re>::type
 
-#define IS_BASE_OF_WITH_TVALUE(Type, T) (IS_BASE_OF(Type, T) || is_tvalue<T, Type>::value)
+#define IS_BASE_OF_WITH_TVALUE(Type, T) (IS_BASE_OF(Type, T) || IS_TVALUE(T, Type))
 #define ENABLE_IF_IS_WITH_TVALUE(T, Type, Re) typename boost::enable_if_c<IS_BASE_OF_WITH_TVALUE(Type, T), Re>::type
 #define ENABLE_IF_IS_NOT_WITH_TVALUE(T, Type, Re) typename boost::enable_if_c<IS_CLASS(T) && !IS_BASE_OF_WITH_TVALUE(Type, T), Re>::type
 
@@ -296,37 +302,27 @@ public:
 	virtual size_t raw_data_len(msg_ctype& msg) const {return msg.size();}
 
 	inline bool pack_msg(msg_type& msg, const char* pstr, size_t len, bool native = false) {return pack_msg(msg, &pstr, &len, 1, native);}
-	template<typename T> ENABLE_IF_IS(T, msg_type, bool) pack_msg(msg_type& msg, const T& other, bool native = false)
+	template<typename T> ENABLE_IF_IS_MOVEABLE(T, msg_type, bool) pack_msg(msg_type& msg, const T& other, bool native = false)
+		{return native ? (msg.swap(other.v), !msg.empty()) : pack_msg(msg, other.v, native);}
+	template<typename T> ENABLE_IF_IS_NOT_MOVEABLE(T, msg_type, bool) pack_msg(msg_type& msg, const T& other, bool native = false)
 	{
 		if (native)
-			unified_out::warning_out("for native message, you don't need to pack it again!");
+		{
+			constexpr_if (IS_BASE_OF(msg_type, T))
+				unified_out::warning_out("for native message, you don't need to pack it again!");
+		}
 		return pack_msg(msg, other.data(), other.size(), native);
 	}
-	template<typename T> ENABLE_IF_IS_NOT(T, msg_type, bool) pack_msg(msg_type& msg, const T& other, bool native = false)
-		{return pack_msg(msg, other.data(), other.size(), native);}
-	template<typename T> ENABLE_IF_IS(T, msg_type, bool) pack_msg(const T& msg, container_type& in_out, bool native = false)
-		{in_out.emplace_back(msg); return pack_msg(in_out, native);}
-	template<typename T> ENABLE_IF_IS_NOT(T, msg_type, bool) pack_msg(const T& msg, container_type& in_out, bool native = false)
-		{msg_type xvalue; pack_msg(xvalue, msg, true); return pack_msg(as_tvalue(xvalue), in_out, native);}
-	template<typename T, typename U> ENABLE_IF_IS(T, msg_type, bool) pack_msg(const T& msg1, const U& msg2, container_type& in_out, bool native = false)
-		{in_out.emplace_back(msg1); return pack_msg(msg2, in_out, native);}
-	template<typename T, typename U> ENABLE_IF_IS_NOT(T, msg_type, bool) pack_msg(const T& msg1, const U& msg2, container_type& in_out, bool native = false)
-		{msg_type xvalue; pack_msg(xvalue, msg1, true); return pack_msg(as_tvalue(xvalue), msg2, in_out, native);}
-
-	template<typename T> ENABLE_IF_IS(T, msg_type, bool) pack_msg(msg_type& msg, const tvalue<T>& other, bool native = false)
-		{return native ? (msg.swap(other.v), !msg.empty()) : pack_msg(msg, other.v, native);}
-	template<typename T> ENABLE_IF_IS_NOT(T, msg_type, bool) pack_msg(msg_type& msg, const tvalue<T>& other, bool native = false)
-		{return pack_msg(msg, other.v, native);}
-	template<typename T> ENABLE_IF_IS(T, msg_type, bool) pack_msg(const tvalue<T>& msg, container_type& in_out, bool native = false)
+	template<typename T> ENABLE_IF_IS_MOVEABLE(T, msg_type, bool) pack_msg(const T& msg, container_type& in_out, bool native = false)
 		{in_out.emplace_back().swap(msg.v); return pack_msg(in_out, native);}
-	template<typename T> ENABLE_IF_IS_NOT(T, msg_type, bool) pack_msg(const tvalue<T>& msg, container_type& in_out, bool native = false)
-		{return pack_msg(msg.v, in_out, native);}
-	template<typename T, typename U> ENABLE_IF_IS(T, msg_type, bool)
-	pack_msg(const tvalue<T>& msg1, const U& msg2, container_type& in_out, bool native = false)
+	template<typename T> ENABLE_IF_IS_NOT_MOVEABLE(T, msg_type, bool) pack_msg(const T& msg, container_type& in_out, bool native = false)
+		{msg_type xvalue; return pack_msg(xvalue, msg, true) && pack_msg(as_tvalue(xvalue), in_out, native);}
+	template<typename T, typename U> ENABLE_IF_IS_MOVEABLE(T, msg_type, bool)
+	pack_msg(const T& msg1, const U& msg2, container_type& in_out, bool native = false)
 		{in_out.emplace_back().swap(msg1.v); return pack_msg(msg2, in_out, native);}
-	template<typename T, typename U> ENABLE_IF_IS_NOT(T, msg_type, bool)
-	pack_msg(const tvalue<T>& msg1, const U& msg2, container_type& in_out, bool native = false)
-		{return pack_msg(msg1.v, msg2, in_out, native);}
+	template<typename T, typename U> ENABLE_IF_IS_NOT_MOVEABLE(T, msg_type, bool)
+	pack_msg(const T& msg1, const U& msg2, container_type& in_out, bool native = false)
+		{msg_type xvalue; return pack_msg(xvalue, msg1, true) && pack_msg(as_tvalue(xvalue), msg2, in_out, native);}
 };
 //packer concept
 
